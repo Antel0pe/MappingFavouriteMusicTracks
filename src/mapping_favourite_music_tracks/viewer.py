@@ -1,0 +1,586 @@
+"""Local web audio player and moment/section annotator for downloaded music tracks."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import mimetypes
+import re
+import threading
+import webbrowser
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+import pandas as pd
+
+from mapping_favourite_music_tracks.ingest import (
+    DEFAULT_AUDIO_DIR,
+    DEFAULT_DATA_DIR,
+    DEFAULT_MANIFEST_PATH,
+)
+
+DEFAULT_ANNOTATIONS_PATH = DEFAULT_DATA_DIR / "annotations.json"
+STATIC_DIR = Path(__file__).parent / "static"
+
+AUDIO_EXTENSIONS = {".opus", ".m4a", ".mp3", ".wav", ".ogg", ".flac", ".webm"}
+MIME_OVERRIDES = {
+    ".opus": "audio/ogg",
+    ".ogg": "audio/ogg",
+    ".m4a": "audio/mp4",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".flac": "audio/flac",
+    ".webm": "audio/webm",
+}
+
+_RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)")
+_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+VALID_TIERS = ("S", "A", "B", "C", "D", "F")
+TIER_RANK = {"S": 5, "A": 4, "B": 3, "C": 2, "D": 1, "F": 0}
+TIER_DESCRIPTIONS = {
+    "S": "Tell friends — loop multiple times, remember the name, share it",
+    "A": "Loop — really great, loop it and glance at the name to replay",
+    "B": "Add to playlist — good song, would add to playlist",
+    "C": "Maybe add — caught my ear, 50/50 on adding to playlist",
+    "D": "Interesting, pass — interesting song, but not adding to playlist",
+    "F": "Skip",
+}
+
+
+def load_annotations_raw(annotations_path: Path = DEFAULT_ANNOTATIONS_PATH) -> dict:
+    """Load the raw annotations JSON dict from disk."""
+    if not annotations_path.exists():
+        return {"version": 1, "tracks": {}}
+    try:
+        data = json.loads(annotations_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return {"version": 1, "tracks": {}}
+    if not isinstance(data, dict):
+        return {"version": 1, "tracks": {}}
+    data.setdefault("version", 1)
+    data.setdefault("tracks", {})
+    return data
+
+
+def save_annotations_raw(data: dict, annotations_path: Path = DEFAULT_ANNOTATIONS_PATH) -> None:
+    """Atomically write annotations JSON to disk."""
+    annotations_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = annotations_path.with_suffix(".json.tmp")
+    tmp_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp_path.replace(annotations_path)
+
+
+def load_annotations(annotations_path: Path = DEFAULT_ANNOTATIONS_PATH) -> pd.DataFrame:
+    """Load all saved moment & section annotations as a tidy pandas DataFrame for notebooks."""
+    raw = load_annotations_raw(annotations_path)
+    rows: list[dict[str, object]] = []
+    for track_id, track_entry in (raw.get("tracks") or {}).items():
+        if not isinstance(track_entry, dict):
+            continue
+        track_name = track_entry.get("track_name", "")
+        artist_names = track_entry.get("artist_names", "")
+        playlists = track_entry.get("playlists", "")
+        for item in track_entry.get("items") or []:
+            if not isinstance(item, dict):
+                continue
+            item_type = item.get("type", "")
+            start = item.get("time") if item_type == "moment" else item.get("start")
+            end = item.get("time") if item_type == "moment" else item.get("end")
+            duration = (
+                0.0
+                if item_type == "moment"
+                else (round(float(end) - float(start), 3) if start is not None and end is not None else None)
+            )
+            tier = track_entry.get("tier")
+            rows.append(
+                {
+                    "track_id": track_id,
+                    "track_name": track_name,
+                    "artist_names": artist_names,
+                    "playlists": playlists,
+                    "track_tier": tier,
+                    "track_tier_rank": TIER_RANK.get(tier) if tier else None,
+                    "annotation_id": item.get("id", ""),
+                    "type": item_type,
+                    "start_s": start,
+                    "end_s": end,
+                    "duration_s": duration,
+                    "note": item.get("note", ""),
+                    "created_at": item.get("created_at", ""),
+                }
+            )
+    cols = [
+        "track_id",
+        "track_name",
+        "artist_names",
+        "playlists",
+        "track_tier",
+        "track_tier_rank",
+        "annotation_id",
+        "type",
+        "start_s",
+        "end_s",
+        "duration_s",
+        "note",
+        "created_at",
+    ]
+    return pd.DataFrame(rows, columns=cols)
+
+
+def load_track_tiers(annotations_path: Path = DEFAULT_ANNOTATIONS_PATH) -> pd.DataFrame:
+    """Load per-track S/A/B/C/D/F tiers and annotation counts as a pandas DataFrame."""
+    raw = load_annotations_raw(annotations_path)
+    rows: list[dict[str, object]] = []
+    for track_id, entry in (raw.get("tracks") or {}).items():
+        if not isinstance(entry, dict):
+            continue
+        items = entry.get("items") or []
+        tier = entry.get("tier")
+        rows.append(
+            {
+                "track_id": track_id,
+                "track_name": entry.get("track_name", ""),
+                "artist_names": entry.get("artist_names", ""),
+                "playlists": entry.get("playlists", ""),
+                "tier": tier,
+                "tier_rank": TIER_RANK.get(tier) if tier else None,
+                "track_note": entry.get("track_note", ""),
+                "moment_count": sum(1 for i in items if isinstance(i, dict) and i.get("type") == "moment"),
+                "section_count": sum(1 for i in items if isinstance(i, dict) and i.get("type") == "section"),
+            }
+        )
+    cols = [
+        "track_id",
+        "track_name",
+        "artist_names",
+        "playlists",
+        "tier",
+        "tier_rank",
+        "track_note",
+        "moment_count",
+        "section_count",
+    ]
+    return pd.DataFrame(rows, columns=cols)
+
+
+load_track_scores = load_track_tiers
+
+
+def discover_tracks(
+    manifest_path: Path = DEFAULT_MANIFEST_PATH,
+    audio_dir: Path = DEFAULT_AUDIO_DIR,
+    annotations_path: Path = DEFAULT_ANNOTATIONS_PATH,
+) -> tuple[list[dict[str, object]], dict[str, Path]]:
+    """Return track metadata list (for UI) and mapping from track_id -> local audio Path."""
+    annotations = load_annotations_raw(annotations_path).get("tracks", {})
+    tracks: list[dict[str, object]] = []
+    audio_map: dict[str, Path] = {}
+    seen_ids: set[str] = set()
+
+    # 1. Load tracks from manifest.csv (with rich Spotify metadata)
+    if manifest_path.exists():
+        df = pd.read_csv(manifest_path, dtype=str, keep_default_na=False)
+        for _, row in df.iterrows():
+            track_id = str(row.get("spotify_id", "")).strip()
+            if not track_id:
+                continue
+
+            audio_file: Path | None = None
+            raw_audio_path = str(row.get("audio_path", "")).strip()
+            if raw_audio_path:
+                candidate = Path(raw_audio_path)
+                if not candidate.is_absolute():
+                    candidate_from_cwd = Path.cwd() / candidate
+                    candidate_from_audio = audio_dir / candidate.name
+                    if candidate.exists():
+                        audio_file = candidate
+                    elif candidate_from_cwd.exists():
+                        audio_file = candidate_from_cwd
+                    elif candidate_from_audio.exists():
+                        audio_file = candidate_from_audio
+                elif candidate.exists():
+                    audio_file = candidate
+
+            if audio_file is None and audio_dir.exists():
+                for ext in AUDIO_EXTENSIONS:
+                    cand = audio_dir / f"{track_id}{ext}"
+                    if cand.exists() and cand.stat().st_size > 0:
+                        audio_file = cand
+                        break
+
+            if audio_file is None:
+                continue
+
+            seen_ids.add(track_id)
+            audio_map[track_id] = audio_file.resolve()
+            ann_entry = annotations.get(track_id) or {}
+            items = ann_entry.get("items") or []
+            tracks.append(
+                {
+                    "id": track_id,
+                    "track_name": str(row.get("track_name", "")).strip() or audio_file.stem,
+                    "artist_names": str(row.get("artist_names", "")).strip(),
+                    "album_name": str(row.get("album_name", "")).strip(),
+                    "playlists": [p for p in str(row.get("playlists", "")).split("|") if p],
+                    "duration_s": _safe_float(row.get("spotify_duration_s")),
+                    "match_status": str(row.get("match_status", "")).strip(),
+                    "yt_video_id": str(row.get("yt_video_id", "")).strip(),
+                    "audio_filename": audio_file.name,
+                    "tier": ann_entry.get("tier"),
+                    "moment_count": sum(1 for i in items if i.get("type") == "moment"),
+                    "section_count": sum(1 for i in items if i.get("type") == "section"),
+                }
+            )
+
+    # 2. Also include any local audio files in audio_dir not present in manifest.csv
+    if audio_dir.exists():
+        for audio_file in sorted(audio_dir.iterdir()):
+            if not audio_file.is_file() or audio_file.suffix.lower() not in AUDIO_EXTENSIONS:
+                continue
+            track_id = audio_file.stem
+            if track_id in seen_ids:
+                continue
+            seen_ids.add(track_id)
+            audio_map[track_id] = audio_file.resolve()
+            ann_entry = annotations.get(track_id) or {}
+            items = ann_entry.get("items") or []
+            tracks.append(
+                {
+                    "id": track_id,
+                    "track_name": audio_file.stem,
+                    "artist_names": "Local audio file",
+                    "album_name": "",
+                    "playlists": ["local"],
+                    "duration_s": None,
+                    "match_status": "local",
+                    "yt_video_id": "",
+                    "audio_filename": audio_file.name,
+                    "tier": ann_entry.get("tier"),
+                    "moment_count": sum(1 for i in items if i.get("type") == "moment"),
+                    "section_count": sum(1 for i in items if i.get("type") == "section"),
+                }
+            )
+
+    return tracks, audio_map
+
+
+def _safe_float(val: object) -> float | None:
+    try:
+        text = str(val).strip()
+        return float(text) if text else None
+    except ValueError:
+        return None
+
+
+class ViewerApp:
+    """Shared state for the local viewer HTTP server."""
+
+    def __init__(
+        self,
+        manifest_path: Path = DEFAULT_MANIFEST_PATH,
+        audio_dir: Path = DEFAULT_AUDIO_DIR,
+        annotations_path: Path = DEFAULT_ANNOTATIONS_PATH,
+    ) -> None:
+        self.manifest_path = manifest_path
+        self.audio_dir = audio_dir
+        self.annotations_path = annotations_path
+        self.lock = threading.Lock()
+
+    def get_tracks_and_map(self) -> tuple[list[dict[str, object]], dict[str, Path]]:
+        with self.lock:
+            return discover_tracks(self.manifest_path, self.audio_dir, self.annotations_path)
+
+    def get_track_annotations(self, track_id: str) -> dict:
+        with self.lock:
+            raw = load_annotations_raw(self.annotations_path)
+            entry = raw.get("tracks", {}).get(track_id) or {}
+            return {
+                "track_id": track_id,
+                "tier": entry.get("tier"),
+                "track_note": entry.get("track_note", ""),
+                "items": entry.get("items", []),
+            }
+
+    def save_track_annotations(self, track_id: str, payload: dict) -> dict:
+        with self.lock:
+            tracks, _ = discover_tracks(self.manifest_path, self.audio_dir, self.annotations_path)
+            meta = next((t for t in tracks if t["id"] == track_id), {})
+            raw = load_annotations_raw(self.annotations_path)
+            tracks_dict = raw.setdefault("tracks", {})
+
+            raw_tier = payload.get("tier")
+            tier: str | None = None
+            if raw_tier is not None and str(raw_tier).strip() != "":
+                val = str(raw_tier).strip().upper()
+                if val not in VALID_TIERS:
+                    raise ValueError(f"`tier` must be one of {', '.join(VALID_TIERS)}")
+                tier = val
+
+            items = payload.get("items", [])
+            if not isinstance(items, list):
+                raise ValueError("`items` must be a list")
+
+            cleaned_items: list[dict[str, object]] = []
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                item_type = str(item.get("type", "")).strip()
+                if item_type == "moment":
+                    cleaned_items.append(
+                        {
+                            "id": str(item.get("id", "")),
+                            "type": "moment",
+                            "time": round(float(item.get("time", 0.0)), 3),
+                            "note": str(item.get("note", "")),
+                            "created_at": str(item.get("created_at", "")),
+                        }
+                    )
+                elif item_type == "section":
+                    start = float(item.get("start", 0.0))
+                    end = float(item.get("end", start))
+                    if end < start:
+                        start, end = end, start
+                    cleaned_items.append(
+                        {
+                            "id": str(item.get("id", "")),
+                            "type": "section",
+                            "start": round(start, 3),
+                            "end": round(end, 3),
+                            "note": str(item.get("note", "")),
+                            "created_at": str(item.get("created_at", "")),
+                        }
+                    )
+
+            tracks_dict[track_id] = {
+                "track_name": meta.get("track_name", ""),
+                "artist_names": meta.get("artist_names", ""),
+                "playlists": "|".join(meta.get("playlists", []))
+                if isinstance(meta.get("playlists"), list)
+                else str(meta.get("playlists", "")),
+                "tier": tier,
+                "track_note": str(payload.get("track_note", "")),
+                "items": cleaned_items,
+            }
+            save_annotations_raw(raw, self.annotations_path)
+            return {
+                "track_id": track_id,
+                "tier": tier,
+                "track_note": tracks_dict[track_id]["track_note"],
+                "items": cleaned_items,
+            }
+
+
+def make_handler(app: ViewerApp) -> type[BaseHTTPRequestHandler]:
+    class ViewerRequestHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, format: str, *args: object) -> None:
+            # Keep terminal output quiet unless there is an error
+            pass
+
+        def _send_json(self, payload: object, status: int = HTTPStatus.OK) -> None:
+            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _send_file_bytes(self, content: bytes, content_type: str) -> None:
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(content)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(content)
+
+        def _stream_audio(self, file_path: Path) -> None:
+            file_size = file_path.stat().st_size
+            ext = file_path.suffix.lower()
+            content_type = MIME_OVERRIDES.get(ext) or mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
+
+            range_header = self.headers.get("Range")
+            if range_header:
+                match = _RANGE_RE.match(range_header.strip())
+                if not match:
+                    self.send_error(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                    return
+                start_str, end_str = match.groups()
+                if start_str == "" and end_str != "":
+                    suffix_len = int(end_str)
+                    start = max(0, file_size - suffix_len)
+                    end = file_size - 1
+                else:
+                    start = int(start_str) if start_str else 0
+                    end = int(end_str) if end_str else file_size - 1
+                if start >= file_size or end < start:
+                    self.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                    self.send_header("Content-Range", f"bytes */{file_size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                end = min(end, file_size - 1)
+                length = end - start + 1
+
+                self.send_response(HTTPStatus.PARTIAL_CONTENT)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{file_size}")
+                self.send_header("Content-Length", str(length))
+                self.end_headers()
+
+                with file_path.open("rb") as fh:
+                    fh.seek(start)
+                    remaining = length
+                    while remaining > 0:
+                        chunk = fh.read(min(65536, remaining))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        remaining -= len(chunk)
+            else:
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", str(file_size))
+                self.end_headers()
+                with file_path.open("rb") as fh:
+                    while True:
+                        chunk = fh.read(65536)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+
+        def do_GET(self) -> None:
+            parsed = urlparse(self.path)
+            path = parsed.path
+
+            if path in ("/", "/index.html"):
+                index_file = STATIC_DIR / "index.html"
+                if not index_file.exists():
+                    self.send_error(HTTPStatus.NOT_FOUND, "index.html not found")
+                    return
+                self._send_file_bytes(index_file.read_bytes(), "text/html; charset=utf-8")
+                return
+
+            if path == "/api/tracks":
+                tracks, _ = app.get_tracks_and_map()
+                self._send_json(
+                    {
+                        "tracks": tracks,
+                        "manifest_path": str(app.manifest_path),
+                        "audio_dir": str(app.audio_dir),
+                        "annotations_path": str(app.annotations_path),
+                    }
+                )
+                return
+
+            if path.startswith("/api/annotations/"):
+                track_id = unquote(path.removeprefix("/api/annotations/"))
+                if not _SAFE_ID_RE.fullmatch(track_id):
+                    self._send_json({"error": "Invalid track id"}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json(app.get_track_annotations(track_id))
+                return
+
+            if path.startswith("/api/audio/"):
+                track_id = unquote(path.removeprefix("/api/audio/"))
+                if not _SAFE_ID_RE.fullmatch(track_id):
+                    self._send_json({"error": "Invalid track id"}, HTTPStatus.BAD_REQUEST)
+                    return
+                _, audio_map = app.get_tracks_and_map()
+                audio_path = audio_map.get(track_id)
+                if not audio_path or not audio_path.exists():
+                    self._send_json({"error": "Audio file not found"}, HTTPStatus.NOT_FOUND)
+                    return
+                try:
+                    self._stream_audio(audio_path)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return
+
+            self._send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
+
+        def do_PUT(self) -> None:
+            parsed = urlparse(self.path)
+            path = parsed.path
+
+            if path.startswith("/api/annotations/"):
+                track_id = unquote(path.removeprefix("/api/annotations/"))
+                if not _SAFE_ID_RE.fullmatch(track_id):
+                    self._send_json({"error": "Invalid track id"}, HTTPStatus.BAD_REQUEST)
+                    return
+                length = int(self.headers.get("Content-Length", "0"))
+                body = self.rfile.read(length)
+                try:
+                    payload = json.loads(body.decode("utf-8"))
+                    saved = app.save_track_annotations(track_id, payload)
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json(saved)
+                return
+
+            self._send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
+
+    return ViewerRequestHandler
+
+
+def create_server(
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    manifest_path: Path = DEFAULT_MANIFEST_PATH,
+    audio_dir: Path = DEFAULT_AUDIO_DIR,
+    annotations_path: Path = DEFAULT_ANNOTATIONS_PATH,
+) -> ThreadingHTTPServer:
+    app = ViewerApp(
+        manifest_path=manifest_path,
+        audio_dir=audio_dir,
+        annotations_path=annotations_path,
+    )
+    return ThreadingHTTPServer((host, port), make_handler(app))
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        prog="annotate-tracks",
+        description="Run the local audio player & moment/section annotator UI.",
+    )
+    parser.add_argument("--host", default="127.0.0.1", help="Host interface to bind (default: 127.0.0.1).")
+    parser.add_argument("--port", type=int, default=8765, help="Port to listen on (default: 8765).")
+    parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST_PATH, help="Path to manifest.csv.")
+    parser.add_argument("--audio-dir", type=Path, default=DEFAULT_AUDIO_DIR, help="Path to local audio directory.")
+    parser.add_argument("--annotations", type=Path, default=DEFAULT_ANNOTATIONS_PATH, help="Path to annotations.json.")
+    parser.add_argument("--no-open", action="store_true", help="Do not automatically open the browser.")
+    args = parser.parse_args(argv)
+
+    server = create_server(
+        host=args.host,
+        port=args.port,
+        manifest_path=args.manifest,
+        audio_dir=args.audio_dir,
+        annotations_path=args.annotations,
+    )
+    url = f"http://{args.host}:{server.server_port}"
+    print(f"Track Annotator running at {url}")
+    print(f"  Audio dir  : {args.audio_dir.resolve()}")
+    print(f"  Manifest   : {args.manifest.resolve()}")
+    print(f"  Annotations: {args.annotations.resolve()}")
+    print("Press Ctrl+C to stop.")
+
+    if not args.no_open:
+        threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nShutting down Track Annotator.")
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

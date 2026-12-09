@@ -1,0 +1,29 @@
+"""Mapping Favourite Music Tracks."""
+
+from mapping_favourite_music_tracks.ingest import (
+    download_tracks,
+    load_exportify_csvs,
+    match_playlists,
+    print_status,
+)
+from mapping_favourite_music_tracks.viewer import (
+    load_annotations,
+    load_track_scores,
+    load_track_tiers,
+)
+
+__all__ = [
+    "download_tracks",
+    "load_annotations",
+    "load_exportify_csvs",
+    "load_track_scores",
+    "load_track_tiers",
+    "match_playlists",
+    "print_status",
+]
+
+
+def main() -> None:
+    from mapping_favourite_music_tracks.ingest import main as ingest_main
+
+    ingest_main()
