@@ -11,10 +11,18 @@ import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import pandas as pd
 
+from mapping_favourite_music_tracks.audio_analysis import (
+    DEFAULT_FEATURES_DIR,
+    DEFAULT_STEMS_DIR,
+    get_stem_paths,
+    has_extracted_stems,
+    load_track_features,
+    separate_and_analyze_track,
+)
 from mapping_favourite_music_tracks.ingest import (
     DEFAULT_AUDIO_DIR,
     DEFAULT_DATA_DIR,
@@ -172,6 +180,8 @@ def discover_tracks(
     manifest_path: Path = DEFAULT_MANIFEST_PATH,
     audio_dir: Path = DEFAULT_AUDIO_DIR,
     annotations_path: Path = DEFAULT_ANNOTATIONS_PATH,
+    stems_dir: Path = DEFAULT_STEMS_DIR,
+    features_dir: Path = DEFAULT_FEATURES_DIR,
 ) -> tuple[list[dict[str, object]], dict[str, Path]]:
     """Return track metadata list (for UI) and mapping from track_id -> local audio Path."""
     annotations = load_annotations_raw(annotations_path).get("tracks", {})
@@ -229,6 +239,7 @@ def discover_tracks(
                     "yt_video_id": str(row.get("yt_video_id", "")).strip(),
                     "audio_filename": audio_file.name,
                     "tier": ann_entry.get("tier"),
+                    "has_stems": has_extracted_stems(track_id, stems_dir, features_dir),
                     "moment_count": sum(1 for i in items if i.get("type") == "moment"),
                     "section_count": sum(1 for i in items if i.get("type") == "section"),
                 }
@@ -258,6 +269,7 @@ def discover_tracks(
                     "yt_video_id": "",
                     "audio_filename": audio_file.name,
                     "tier": ann_entry.get("tier"),
+                    "has_stems": has_extracted_stems(track_id, stems_dir, features_dir),
                     "moment_count": sum(1 for i in items if i.get("type") == "moment"),
                     "section_count": sum(1 for i in items if i.get("type") == "section"),
                 }
@@ -282,15 +294,124 @@ class ViewerApp:
         manifest_path: Path = DEFAULT_MANIFEST_PATH,
         audio_dir: Path = DEFAULT_AUDIO_DIR,
         annotations_path: Path = DEFAULT_ANNOTATIONS_PATH,
+        stems_dir: Path = DEFAULT_STEMS_DIR,
+        features_dir: Path = DEFAULT_FEATURES_DIR,
     ) -> None:
         self.manifest_path = manifest_path
         self.audio_dir = audio_dir
         self.annotations_path = annotations_path
+        self.stems_dir = stems_dir
+        self.features_dir = features_dir
         self.lock = threading.Lock()
+        self.extraction_jobs: dict[str, dict[str, str]] = {}
 
     def get_tracks_and_map(self) -> tuple[list[dict[str, object]], dict[str, Path]]:
         with self.lock:
-            return discover_tracks(self.manifest_path, self.audio_dir, self.annotations_path)
+            return discover_tracks(
+                self.manifest_path,
+                self.audio_dir,
+                self.annotations_path,
+                self.stems_dir,
+                self.features_dir,
+            )
+
+    def get_audio_path(self, track_id: str, source: str = "full") -> Path | None:
+        _, audio_map = self.get_tracks_and_map()
+        if source == "full":
+            return audio_map.get(track_id)
+        if source in ("vocals", "instrumental"):
+            stem_path = get_stem_paths(track_id, self.stems_dir)[source]
+            return stem_path.resolve() if stem_path.exists() and stem_path.stat().st_size > 0 else None
+        return None
+
+    def get_features_status(self, track_id: str) -> dict[str, object]:
+        with self.lock:
+            job = self.extraction_jobs.get(track_id)
+            if job and job.get("status") == "processing":
+                return {
+                    "track_id": track_id,
+                    "status": "processing",
+                    "message": job.get("message", "Extracting stems..."),
+                    "has_stems": False,
+                    "features": None,
+                }
+            if job and job.get("status") == "error":
+                return {
+                    "track_id": track_id,
+                    "status": "error",
+                    "message": job.get("message", "Extraction failed"),
+                    "has_stems": has_extracted_stems(track_id, self.stems_dir, self.features_dir),
+                    "features": None,
+                }
+
+        if has_extracted_stems(track_id, self.stems_dir, self.features_dir):
+            features = load_track_features(track_id, self.features_dir)
+            return {
+                "track_id": track_id,
+                "status": "ready",
+                "message": "Ready",
+                "has_stems": True,
+                "features": features,
+            }
+
+        return {
+            "track_id": track_id,
+            "status": "missing",
+            "message": "Stems not extracted yet",
+            "has_stems": False,
+            "features": None,
+        }
+
+    def start_extraction(self, track_id: str, force: bool = False) -> dict[str, object]:
+        _, audio_map = self.get_tracks_and_map()
+        audio_path = audio_map.get(track_id)
+        if not audio_path or not audio_path.exists():
+            raise FileNotFoundError(f"Audio file not found for track {track_id}")
+
+        with self.lock:
+            job = self.extraction_jobs.get(track_id)
+            if job and job.get("status") == "processing":
+                return {
+                    "track_id": track_id,
+                    "status": "processing",
+                    "message": job.get("message", "Extracting stems..."),
+                }
+            if not force and has_extracted_stems(track_id, self.stems_dir, self.features_dir):
+                return {
+                    "track_id": track_id,
+                    "status": "ready",
+                    "message": "Already extracted",
+                }
+            self.extraction_jobs[track_id] = {
+                "status": "processing",
+                "message": "Starting htdemucs + neural pitch tracker...",
+            }
+
+        def worker() -> None:
+            def on_progress(msg: str) -> None:
+                with self.lock:
+                    self.extraction_jobs[track_id] = {"status": "processing", "message": msg}
+
+            try:
+                separate_and_analyze_track(
+                    audio_path=audio_path,
+                    track_id=track_id,
+                    stems_dir=self.stems_dir,
+                    features_dir=self.features_dir,
+                    progress_cb=on_progress,
+                )
+                with self.lock:
+                    self.extraction_jobs[track_id] = {"status": "ready", "message": "Done"}
+            except Exception as exc:
+                with self.lock:
+                    self.extraction_jobs[track_id] = {"status": "error", "message": str(exc)}
+
+        threading.Thread(target=worker, daemon=True).start()
+        return {
+            "track_id": track_id,
+            "status": "processing",
+            "message": "Starting htdemucs + neural pitch tracker...",
+        }
 
     def get_track_annotations(self, track_id: str) -> dict:
         with self.lock:
@@ -486,20 +607,56 @@ def make_handler(app: ViewerApp) -> type[BaseHTTPRequestHandler]:
                 self._send_json(app.get_track_annotations(track_id))
                 return
 
+            if path.startswith("/api/features/"):
+                track_id = unquote(path.removeprefix("/api/features/"))
+                if not _SAFE_ID_RE.fullmatch(track_id):
+                    self._send_json({"error": "Invalid track id"}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json(app.get_features_status(track_id))
+                return
+
             if path.startswith("/api/audio/"):
                 track_id = unquote(path.removeprefix("/api/audio/"))
                 if not _SAFE_ID_RE.fullmatch(track_id):
                     self._send_json({"error": "Invalid track id"}, HTTPStatus.BAD_REQUEST)
                     return
-                _, audio_map = app.get_tracks_and_map()
-                audio_path = audio_map.get(track_id)
+                qs = parse_qs(parsed.query)
+                source = (qs.get("source") or ["full"])[0]
+                if source not in ("full", "vocals", "instrumental"):
+                    self._send_json({"error": "Invalid audio source"}, HTTPStatus.BAD_REQUEST)
+                    return
+                audio_path = app.get_audio_path(track_id, source=source)
                 if not audio_path or not audio_path.exists():
-                    self._send_json({"error": "Audio file not found"}, HTTPStatus.NOT_FOUND)
+                    self._send_json({"error": f"Audio file not found for source={source}"}, HTTPStatus.NOT_FOUND)
                     return
                 try:
                     self._stream_audio(audio_path)
                 except (BrokenPipeError, ConnectionResetError):
                     pass
+                return
+
+            self._send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
+
+        def do_POST(self) -> None:
+            parsed = urlparse(self.path)
+            path = parsed.path
+
+            if path.startswith("/api/extract/"):
+                track_id = unquote(path.removeprefix("/api/extract/"))
+                if not _SAFE_ID_RE.fullmatch(track_id):
+                    self._send_json({"error": "Invalid track id"}, HTTPStatus.BAD_REQUEST)
+                    return
+                qs = parse_qs(parsed.query)
+                force = (qs.get("force") or ["false"])[0].lower() in ("1", "true", "yes")
+                try:
+                    res = app.start_extraction(track_id, force=force)
+                except FileNotFoundError as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.NOT_FOUND)
+                    return
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                    return
+                self._send_json(res, HTTPStatus.ACCEPTED if res.get("status") == "processing" else HTTPStatus.OK)
                 return
 
             self._send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
@@ -535,11 +692,15 @@ def create_server(
     manifest_path: Path = DEFAULT_MANIFEST_PATH,
     audio_dir: Path = DEFAULT_AUDIO_DIR,
     annotations_path: Path = DEFAULT_ANNOTATIONS_PATH,
+    stems_dir: Path = DEFAULT_STEMS_DIR,
+    features_dir: Path = DEFAULT_FEATURES_DIR,
 ) -> ThreadingHTTPServer:
     app = ViewerApp(
         manifest_path=manifest_path,
         audio_dir=audio_dir,
         annotations_path=annotations_path,
+        stems_dir=stems_dir,
+        features_dir=features_dir,
     )
     return ThreadingHTTPServer((host, port), make_handler(app))
 
@@ -554,6 +715,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST_PATH, help="Path to manifest.csv.")
     parser.add_argument("--audio-dir", type=Path, default=DEFAULT_AUDIO_DIR, help="Path to local audio directory.")
     parser.add_argument("--annotations", type=Path, default=DEFAULT_ANNOTATIONS_PATH, help="Path to annotations.json.")
+    parser.add_argument("--stems-dir", type=Path, default=DEFAULT_STEMS_DIR, help="Path to separated audio stems directory.")
+    parser.add_argument("--features-dir", type=Path, default=DEFAULT_FEATURES_DIR, help="Path to extracted feature JSON directory.")
     parser.add_argument("--no-open", action="store_true", help="Do not automatically open the browser.")
     args = parser.parse_args(argv)
 
@@ -563,6 +726,8 @@ def main(argv: list[str] | None = None) -> None:
         manifest_path=args.manifest,
         audio_dir=args.audio_dir,
         annotations_path=args.annotations,
+        stems_dir=args.stems_dir,
+        features_dir=args.features_dir,
     )
     url = f"http://{args.host}:{server.server_port}"
     print(f"Track Annotator running at {url}")
