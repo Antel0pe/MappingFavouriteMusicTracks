@@ -1,0 +1,11 @@
+# Observations
+
+## 2026-12-09
+
+- like at least a somewhat prominent beat (drum/snare/edm style beat) like in one of one
+- strong preference for higher vocals no question
+- like vocal contrast? so higher tones but fluid pitch sliding while singing. not sure what the word is
+- somewhat higher energy side of things vs slow lower energy
+- the sing-ability is a bit of mystery like what defines that. i think being part of the chorus helps where it repeats so you kinda know what to expect but why are certain parts more sing-able than others? i guess the voice is a bit louder than the rest of the track? and it is clearer/simple lyrically? easy to hear the words?
+- based on loudness i can somewhat pick up on when the chorus is and predictably generally seem to like that section in the songs that i like
+- in a song that i like there are sections of the song which are WHY i like that song vs a fine component of that song but not what makes it great vs great song in spite of that piece. generally the WHY i like song are due to beat/high fluid vocals, fine components are the background track, and in spite of it are lower pitch sections that extend out, lower energy sections
