@@ -1,5 +1,9 @@
 """Mapping Favourite Music Tracks."""
 
+from mapping_favourite_music_tracks.audio_analysis import (
+    load_track_features,
+    separate_and_analyze_track,
+)
 from mapping_favourite_music_tracks.ingest import (
     download_tracks,
     load_exportify_csvs,
@@ -16,10 +20,12 @@ __all__ = [
     "download_tracks",
     "load_annotations",
     "load_exportify_csvs",
+    "load_track_features",
     "load_track_scores",
     "load_track_tiers",
     "match_playlists",
     "print_status",
+    "separate_and_analyze_track",
 ]
 
 

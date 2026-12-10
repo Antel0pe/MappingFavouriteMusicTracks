@@ -8,8 +8,14 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "demucs>=4.0.1",
     "pandas>=3.1.2",
     "rapidfuzz>=3.14.7",
+    "scipy>=1.18.1",
+    "soundfile>=0.14.0",
+    "torch>=2.15.0",
+    "torchaudio>=2.11.1",
+    "torchcrepe>=0.0.24",
     "yt-dlp>=2026.12.6",
     "ytmusicapi>=1.12.4",
 ]
@@ -18,10 +24,20 @@ dependencies = [
 mapping-favourite-music-tracks = "mapping_favourite_music_tracks:main"
 ingest-tracks = "mapping_favourite_music_tracks.ingest:main"
 annotate-tracks = "mapping_favourite_music_tracks.viewer:main"
+extract-stems = "mapping_favourite_music_tracks.audio_analysis:main"
 
 [build-system]
 requires = ["uv_build>=0.11.26,<0.12.0"]
 build-backend = "uv_build"
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchaudio = { index = "pytorch-cpu" }
 
 [dependency-groups]
 dev = [

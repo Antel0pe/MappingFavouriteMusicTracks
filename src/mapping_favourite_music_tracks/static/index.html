@@ -14,6 +14,9 @@
       --text: #e8edf5;
       --text-muted: #8b97ad;
       --accent: #60a5fa;
+      --vocals: #e879f9;
+      --pitch: #f472b6;
+      --inst: #2dd4bf;
       --moment: #f59e0b;
       --moment-bg: rgba(245, 158, 11, 0.16);
       --section: #34d399;
@@ -80,8 +83,7 @@
       border-radius: 999px;
     }
 
-    .search-input, .playlist-select {
-      width: 100%;
+    .search-input, .playlist-select, .lane-select {
       background: var(--bg);
       border: 1px solid var(--border);
       color: var(--text);
@@ -91,12 +93,11 @@
       outline: none;
     }
 
-    .search-input:focus, .playlist-select:focus {
-      border-color: var(--accent);
-    }
+    .search-input, .playlist-select { width: 100%; }
+    .playlist-select { margin-top: 8px; }
 
-    .playlist-select {
-      margin-top: 8px;
+    .search-input:focus, .playlist-select:focus, .lane-select:focus {
+      border-color: var(--accent);
     }
 
     .track-list {
@@ -121,14 +122,8 @@
       transition: background 0.12s, border-color 0.12s;
     }
 
-    .track-item:hover {
-      background: var(--surface-2);
-    }
-
-    .track-item.active {
-      background: var(--surface-hover);
-      border-color: var(--accent);
-    }
+    .track-item:hover { background: var(--surface-2); }
+    .track-item.active { background: var(--surface-hover); border-color: var(--accent); }
 
     .track-item-title {
       font-weight: 600;
@@ -155,7 +150,7 @@
 
     .track-item-badges {
       display: flex;
-      gap: 5px;
+      gap: 4px;
       flex-shrink: 0;
       font-family: var(--mono);
       font-size: 11px;
@@ -169,12 +164,79 @@
 
     .mini-badge.m { background: var(--moment-bg); color: var(--moment); }
     .mini-badge.s { background: var(--section-bg); color: var(--section); }
+    .mini-badge.stems { background: rgba(232, 121, 249, 0.16); color: var(--vocals); }
     .mini-badge.tier-S { background: #ff4d6d; color: #ffffff; }
     .mini-badge.tier-A { background: #fb923c; color: #111827; }
     .mini-badge.tier-B { background: #facc15; color: #111827; }
     .mini-badge.tier-C { background: #34d399; color: #06281e; }
     .mini-badge.tier-D { background: #60a5fa; color: #08111f; }
     .mini-badge.tier-F { background: #64748b; color: #f8fafc; }
+
+    /* Main workspace */
+    .main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .topbar {
+      padding: 14px 24px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      background: var(--surface);
+    }
+
+    .now-playing { min-width: 0; }
+
+    .now-playing h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .now-playing-sub {
+      color: var(--text-muted);
+      font-size: 13px;
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .playlist-tag {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .save-status {
+      font-size: 12px;
+      font-family: var(--mono);
+      color: var(--text-muted);
+    }
+
+    .save-status.saving { color: var(--moment); }
+    .save-status.saved { color: var(--section); }
+    .save-status.error { color: var(--recording); }
 
     /* Track tier bar */
     .tier-bar {
@@ -227,64 +289,16 @@
       transition: background 0.1s, border-color 0.1s, color 0.1s, transform 0.06s, box-shadow 0.12s;
     }
 
-    .tier-pill-letter {
-      font-family: var(--mono);
-      font-size: 13px;
-      font-weight: 800;
-    }
-
-    .tier-pill-desc {
-      font-size: 11px;
-      opacity: 0.85;
-    }
-
-    .tier-pill:hover:not(:disabled) {
-      border-color: var(--accent);
-      color: var(--text);
-      background: var(--surface-hover);
-    }
-
-    .tier-pill:disabled {
-      opacity: 0.4;
-      cursor: not-allowed;
-    }
-
-    .tier-pill.active-S {
-      background: #ff4d6d;
-      border-color: #ff758f;
-      color: #ffffff;
-      box-shadow: 0 0 12px rgba(255, 77, 109, 0.45);
-    }
-
-    .tier-pill.active-A {
-      background: #fb923c;
-      border-color: #fdba74;
-      color: #111827;
-    }
-
-    .tier-pill.active-B {
-      background: #facc15;
-      border-color: #fde047;
-      color: #111827;
-    }
-
-    .tier-pill.active-C {
-      background: #34d399;
-      border-color: #6ee7b7;
-      color: #06281e;
-    }
-
-    .tier-pill.active-D {
-      background: #60a5fa;
-      border-color: #93c5fd;
-      color: #08111f;
-    }
-
-    .tier-pill.active-F {
-      background: #64748b;
-      border-color: #94a3b8;
-      color: #f8fafc;
-    }
+    .tier-pill-letter { font-family: var(--mono); font-size: 13px; font-weight: 800; }
+    .tier-pill-desc { font-size: 11px; opacity: 0.85; }
+    .tier-pill:hover:not(:disabled) { border-color: var(--accent); color: var(--text); background: var(--surface-hover); }
+    .tier-pill:disabled { opacity: 0.4; cursor: not-allowed; }
+    .tier-pill.active-S { background: #ff4d6d; border-color: #ff758f; color: #ffffff; box-shadow: 0 0 12px rgba(255, 77, 109, 0.45); }
+    .tier-pill.active-A { background: #fb923c; border-color: #fdba74; color: #111827; }
+    .tier-pill.active-B { background: #facc15; border-color: #fde047; color: #111827; }
+    .tier-pill.active-C { background: #34d399; border-color: #6ee7b7; color: #06281e; }
+    .tier-pill.active-D { background: #60a5fa; border-color: #93c5fd; color: #08111f; }
+    .tier-pill.active-F { background: #64748b; border-color: #94a3b8; color: #f8fafc; }
 
     .tier-readout {
       font-family: var(--mono);
@@ -314,96 +328,26 @@
       outline: none;
     }
 
-    .track-note-input:focus {
-      border-color: var(--accent);
-    }
-
-    /* Main workspace */
-    .main {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-      min-height: 0;
-      overflow: hidden;
-    }
-
-    .topbar {
-      padding: 16px 24px 12px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 16px;
-      background: var(--surface);
-    }
-
-    .now-playing {
-      min-width: 0;
-    }
-
-    .now-playing h1 {
-      margin: 0;
-      font-size: 18px;
-      font-weight: 700;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .now-playing-sub {
-      color: var(--text-muted);
-      font-size: 13px;
-      margin-top: 2px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .playlist-tag {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      padding: 1px 7px;
-      border-radius: 999px;
-      font-size: 11px;
-      color: var(--text-muted);
-    }
-
-    .topbar-right {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-shrink: 0;
-    }
-
-    .save-status {
-      font-size: 12px;
-      font-family: var(--mono);
-      color: var(--text-muted);
-    }
-
-    .save-status.saving { color: var(--moment); }
-    .save-status.saved { color: var(--section); }
-    .save-status.error { color: var(--recording); }
+    .track-note-input:focus { border-color: var(--accent); }
 
     .content {
       flex: 1;
       overflow-y: auto;
-      padding: 20px 24px 32px;
+      padding: 18px 24px 32px;
       display: flex;
       flex-direction: column;
       gap: 18px;
     }
 
-    /* Player & synchronized timeline card */
+    /* Player & modular timeline stack card */
     .player-card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 18px 20px;
+      padding: 16px 20px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 12px;
     }
 
     .controls-row {
@@ -436,19 +380,9 @@
       transition: background 0.12s, border-color 0.12s, transform 0.06s;
     }
 
-    .btn:hover:not(:disabled) {
-      background: var(--surface-hover);
-      border-color: #3a4761;
-    }
-
-    .btn:active:not(:disabled) {
-      transform: translateY(1px);
-    }
-
-    .btn:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
+    .btn:hover:not(:disabled) { background: var(--surface-hover); border-color: #3a4761; }
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
     .btn-primary {
       background: var(--accent);
@@ -458,36 +392,29 @@
       justify-content: center;
     }
 
-    .btn-primary:hover:not(:disabled) {
-      background: #7bb6ff;
-      border-color: #7bb6ff;
-    }
-
-    .btn-moment {
-      border-color: rgba(245, 158, 11, 0.5);
-      color: var(--moment);
-    }
-
-    .btn-moment:hover:not(:disabled) {
-      background: var(--moment-bg);
-      border-color: var(--moment);
-    }
-
-    .btn-section {
-      border-color: rgba(52, 211, 153, 0.5);
-      color: var(--section);
-    }
-
-    .btn-section:hover:not(:disabled) {
-      background: var(--section-bg);
-      border-color: var(--section);
-    }
+    .btn-primary:hover:not(:disabled) { background: #7bb6ff; border-color: #7bb6ff; }
+    .btn-moment { border-color: rgba(245, 158, 11, 0.5); color: var(--moment); }
+    .btn-moment:hover:not(:disabled) { background: var(--moment-bg); border-color: var(--moment); }
+    .btn-section { border-color: rgba(52, 211, 153, 0.5); color: var(--section); }
+    .btn-section:hover:not(:disabled) { background: var(--section-bg); border-color: var(--section); }
 
     .btn-section.recording {
       background: var(--recording-bg);
       border-color: var(--recording);
       color: #ff8096;
       animation: pulse-rec 1.2s ease-in-out infinite;
+    }
+
+    .btn-stems {
+      border-color: rgba(232, 121, 249, 0.45);
+      color: var(--vocals);
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+
+    .btn-stems:hover:not(:disabled) {
+      background: rgba(232, 121, 249, 0.16);
+      border-color: var(--vocals);
     }
 
     @keyframes pulse-rec {
@@ -524,6 +451,72 @@
 
     .time-readout .dim { color: var(--text-muted); }
 
+    /* Audio source switcher & lane toolbar */
+    .source-and-lanes-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 12px;
+      background: #10151f;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .audio-source-group, .add-lane-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .bar-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .seg-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 5px 10px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s;
+    }
+
+    .seg-btn:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
+    .seg-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .seg-btn.active[data-source="full"] { background: var(--accent); color: #08111f; }
+    .seg-btn.active[data-source="vocals"] { background: var(--vocals); color: #1f0826; }
+    .seg-btn.active[data-source="instrumental"] { background: var(--inst); color: #052624; }
+
+    .extract-status {
+      font-size: 12px;
+      font-family: var(--mono);
+      color: var(--vocals);
+    }
+
+    .lane-select {
+      padding: 5px 9px;
+      font-size: 12px;
+    }
+
     .recording-banner {
       display: none;
       align-items: center;
@@ -538,51 +531,139 @@
 
     .recording-banner.visible { display: flex; }
 
-    /* Synchronized full-width player + annotations timeline */
-    .timeline-stack {
-      position: relative;
-      width: 100%;
-      user-select: none;
+    /* Modular synchronized lanes stack */
+    .lanes-container {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-    }
-
-    .timeline-label-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--text-muted);
-    }
-
-    .waveform-track {
-      position: relative;
+      gap: 8px;
       width: 100%;
-      height: 86px;
-      background: var(--bg);
+      user-select: none;
+    }
+
+    .lane-wrapper {
+      background: #0f141d;
       border: 1px solid var(--border);
       border-radius: 8px;
       overflow: hidden;
-      cursor: pointer;
+      transition: border-color 0.12s, opacity 0.12s;
     }
 
-    #waveformCanvas {
+    .lane-wrapper.dragging { opacity: 0.45; }
+    .lane-wrapper.drag-over { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+
+    .lane-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 5px 10px;
+      background: var(--surface-2);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      font-size: 12px;
+    }
+
+    .lane-header-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .drag-handle {
+      cursor: grab;
+      color: var(--text-muted);
+      font-family: var(--mono);
+      font-size: 13px;
+      letter-spacing: -2px;
+      padding: 0 3px;
+    }
+
+    .drag-handle:active { cursor: grabbing; }
+
+    .lane-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .lane-title {
+      font-weight: 700;
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    .lane-meta {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .lane-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .lane-icon-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      width: 24px;
+      height: 22px;
+      border-radius: 5px;
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .lane-icon-btn:hover:not(:disabled) {
+      background: var(--surface-hover);
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    .lane-icon-btn.remove:hover:not(:disabled) {
+      color: var(--recording);
+      border-color: rgba(244, 63, 94, 0.45);
+      background: rgba(244, 63, 94, 0.14);
+    }
+
+    .lane-icon-btn:disabled { opacity: 0.25; cursor: not-allowed; }
+
+    /* Every lane body has IDENTICAL width (100%) for exact 1:1 horizontal time sync */
+    .lane-body {
+      position: relative;
+      width: 100%;
+      background: var(--bg);
+      cursor: pointer;
+      overflow: hidden;
+    }
+
+    .lane-body.kind-waveform { height: 80px; }
+    .lane-body.kind-pitch { height: 112px; }
+    .lane-body.kind-annotations { height: 54px; }
+
+    .lane-canvas {
       display: block;
       width: 100%;
       height: 100%;
     }
 
-    .waveform-status {
+    .lane-overlay-empty {
       position: absolute;
-      right: 10px;
-      top: 8px;
-      font-size: 11px;
-      font-family: var(--mono);
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: rgba(12, 15, 20, 0.78);
+      font-size: 12px;
       color: var(--text-muted);
-      pointer-events: none;
+      z-index: 5;
     }
 
     .hover-line {
@@ -590,13 +671,13 @@
       top: 0;
       bottom: 0;
       width: 1px;
-      background: rgba(255, 255, 255, 0.35);
+      background: rgba(255, 255, 255, 0.38);
       pointer-events: none;
       display: none;
       z-index: 6;
     }
 
-    .hover-time {
+    .hover-badge {
       position: absolute;
       top: 4px;
       transform: translateX(-50%);
@@ -605,26 +686,28 @@
       color: var(--text);
       font-family: var(--mono);
       font-size: 11px;
-      padding: 1px 5px;
+      padding: 1px 6px;
       border-radius: 4px;
       pointer-events: none;
       display: none;
-      z-index: 7;
+      z-index: 9;
       white-space: nowrap;
     }
 
-    /* Annotations timeline directly beneath player — EXACT SAME WIDTH */
-    .annotations-timeline {
-      position: relative;
-      width: 100%;
-      height: 54px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      overflow: hidden;
-      cursor: pointer;
+    .playhead {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--playhead);
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.55);
+      pointer-events: none;
+      transform: translateX(-1px);
+      z-index: 8;
+      left: 0%;
     }
 
+    /* Annotations lane elements */
     .timeline-lane-sections {
       position: absolute;
       left: 0;
@@ -706,19 +789,6 @@
       background: #fcd34d;
     }
 
-    .playhead {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      width: 2px;
-      background: var(--playhead);
-      box-shadow: 0 0 8px rgba(255, 255, 255, 0.55);
-      pointer-events: none;
-      transform: translateX(-1px);
-      z-index: 8;
-      left: 0%;
-    }
-
     .time-axis {
       display: flex;
       justify-content: space-between;
@@ -734,7 +804,7 @@
       flex-wrap: wrap;
       font-size: 12px;
       color: var(--text-muted);
-      padding-top: 2px;
+      padding-top: 4px;
       border-top: 1px solid rgba(255, 255, 255, 0.05);
     }
 
@@ -765,10 +835,7 @@
       gap: 8px;
     }
 
-    .panel-sub {
-      font-size: 12px;
-      color: var(--text-muted);
-    }
+    .panel-sub { font-size: 12px; color: var(--text-muted); }
 
     .annotations-list {
       display: flex;
@@ -788,14 +855,8 @@
       transition: border-color 0.14s, background 0.14s;
     }
 
-    .ann-card.highlighted {
-      border-color: var(--accent);
-      background: var(--surface-hover);
-    }
-
-    .ann-card.newest {
-      border-left: 3px solid var(--accent);
-    }
+    .ann-card.highlighted { border-color: var(--accent); background: var(--surface-hover); }
+    .ann-card.newest { border-left: 3px solid var(--accent); }
 
     .ann-type {
       font-family: var(--mono);
@@ -807,21 +868,10 @@
       letter-spacing: 0.04em;
     }
 
-    .ann-type.moment {
-      background: var(--moment-bg);
-      color: var(--moment);
-    }
+    .ann-type.moment { background: var(--moment-bg); color: var(--moment); }
+    .ann-type.section { background: var(--section-bg); color: var(--section); }
 
-    .ann-type.section {
-      background: var(--section-bg);
-      color: var(--section);
-    }
-
-    .ann-time-group {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
+    .ann-time-group { display: inline-flex; align-items: center; gap: 6px; }
 
     .ann-time-btn {
       background: var(--bg);
@@ -835,10 +885,7 @@
       white-space: nowrap;
     }
 
-    .ann-time-btn:hover {
-      border-color: var(--accent);
-      color: var(--accent);
-    }
+    .ann-time-btn:hover { border-color: var(--accent); color: var(--accent); }
 
     .ann-play-seg-btn {
       background: transparent;
@@ -850,10 +897,7 @@
       cursor: pointer;
     }
 
-    .ann-play-seg-btn:hover {
-      background: var(--section-bg);
-      border-color: var(--section);
-    }
+    .ann-play-seg-btn:hover { background: var(--section-bg); border-color: var(--section); }
 
     .ann-note-input {
       width: 100%;
@@ -882,14 +926,11 @@
       cursor: pointer;
     }
 
-    .ann-delete-btn:hover {
-      color: var(--recording);
-      background: rgba(244, 63, 94, 0.14);
-    }
+    .ann-delete-btn:hover { color: var(--recording); background: rgba(244, 63, 94, 0.14); }
 
     .empty-state {
       text-align: center;
-      padding: 32px 20px;
+      padding: 28px 20px;
       color: var(--text-muted);
       border: 1px dashed var(--border);
       border-radius: 8px;
@@ -921,10 +962,7 @@
       z-index: 50;
     }
 
-    .toast.show {
-      opacity: 1;
-      transform: translateY(0);
-    }
+    .toast.show { opacity: 1; transform: translateY(0); }
 
     @media (max-width: 900px) {
       .app { grid-template-columns: 1fr; }
@@ -1003,6 +1041,29 @@
             </div>
           </div>
 
+          <!-- Audio stem playback switcher + configurable lane picker -->
+          <div class="source-and-lanes-bar">
+            <div class="audio-source-group">
+              <span class="bar-label">Listen</span>
+              <div class="segmented" id="audioSourceSwitcher" title="Switch playback audio (press V to cycle)">
+                <button class="seg-btn active" data-source="full" disabled>Full Mix</button>
+                <button class="seg-btn" data-source="vocals" disabled>Vocals</button>
+                <button class="seg-btn" data-source="instrumental" disabled>Instrumental</button>
+              </div>
+              <button class="btn btn-stems" id="extractStemsBtn" style="display:none;">
+                Separate Vocals &amp; Pitch
+              </button>
+              <span class="extract-status" id="extractStatus"></span>
+            </div>
+
+            <div class="add-lane-group">
+              <span class="bar-label">Add Lane</span>
+              <select id="laneSourceSelect" class="lane-select" title="Choose audio source"></select>
+              <select id="laneViewSelect" class="lane-select" title="Choose view for source"></select>
+              <button class="btn" id="addLaneBtn" style="padding:5px 10px; font-size:12px;">+ Add</button>
+            </div>
+          </div>
+
           <div class="recording-banner" id="recordingBanner">
             <span id="recordingText">Recording section...</span>
             <div style="display:flex; gap:8px; align-items:center;">
@@ -1011,46 +1072,21 @@
             </div>
           </div>
 
-          <!-- Synchronized full-width player scrubber + annotations timeline -->
-          <div class="timeline-stack" id="timelineStack">
-            <div class="timeline-label-row">
-              <span>Audio Track</span>
-              <span id="waveformHint">Click or drag anywhere to seek</span>
-            </div>
+          <!-- Configurable, reorderable, synchronized timeline lanes -->
+          <div class="lanes-container" id="lanesContainer"></div>
 
-            <div class="waveform-track" id="waveformTrack">
-              <canvas id="waveformCanvas"></canvas>
-              <div class="waveform-status" id="waveformStatus"></div>
-              <div class="hover-line" id="waveformHoverLine"></div>
-              <div class="hover-time" id="waveformHoverTime">0:00.0</div>
-              <div class="playhead" id="waveformPlayhead"></div>
-            </div>
-
-            <div class="timeline-label-row" style="margin-top:2px;">
-              <span>Marked Sections (top) &amp; Moments (bottom)</span>
-              <span id="timelineSummary">0 sections · 0 moments</span>
-            </div>
-
-            <div class="annotations-timeline" id="annotationsTimeline">
-              <div class="timeline-lane-sections" id="sectionsLane"></div>
-              <div class="timeline-lane-moments" id="momentsLane"></div>
-              <div class="hover-line" id="annHoverLine"></div>
-              <div class="playhead" id="annPlayhead"></div>
-            </div>
-
-            <div class="time-axis" id="timeAxis">
-              <span>0:00</span><span></span><span></span><span></span><span>0:00</span>
-            </div>
+          <div class="time-axis" id="timeAxis">
+            <span>0:00</span><span></span><span></span><span></span><span>0:00</span>
           </div>
 
           <div class="shortcuts-bar">
             <span><kbd>Space</kbd> Play/Pause</span>
             <span><kbd>←</kbd> / <kbd>→</kbd> ±5s (<kbd>Shift</kbd> ±1s)</span>
+            <span><kbd>V</kbd> Cycle Full / Vocals / Instrumental</span>
             <span><kbd>M</kbd> Mark moment</span>
             <span><kbd>S</kbd> Start / End section</span>
             <span><kbd>A</kbd> Annotate latest</span>
             <span><kbd>1</kbd>–<kbd>6</kbd> Tier S–F</span>
-            <span><kbd>Enter</kbd> / <kbd>Esc</kbd> Done typing</span>
           </div>
         </section>
 
@@ -1081,19 +1117,120 @@
       F: { short: "Skip", full: "Skip" },
     };
 
+    const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+    const LANE_SOURCES = [
+      { id: "full", label: "Full Track" },
+      { id: "vocals", label: "Vocals Only" },
+      { id: "instrumental", label: "Instrumental Only" },
+      { id: "annotations", label: "Annotations" },
+    ];
+
+    const LANE_CATALOG = {
+      "full:loudness": {
+        id: "full:loudness",
+        source: "full",
+        view: "loudness",
+        viewLabel: "Loudness",
+        title: "Full Track · Loudness",
+        kind: "waveform",
+        requiresStems: false,
+        dotColor: "#60a5fa",
+        playedColor: "#60a5fa",
+        unplayedColor: "#334155",
+      },
+      "vocals:loudness": {
+        id: "vocals:loudness",
+        source: "vocals",
+        view: "loudness",
+        viewLabel: "Loudness",
+        title: "Vocals Only · Loudness",
+        kind: "waveform",
+        requiresStems: true,
+        dotColor: "#e879f9",
+        playedColor: "#e879f9",
+        unplayedColor: "#4a2554",
+      },
+      "vocals:pitch": {
+        id: "vocals:pitch",
+        source: "vocals",
+        view: "pitch",
+        viewLabel: "Pitch (Neural)",
+        title: "Vocals Only · Pitch (Neural)",
+        kind: "pitch",
+        requiresStems: true,
+        dotColor: "#f472b6",
+      },
+      "instrumental:loudness": {
+        id: "instrumental:loudness",
+        source: "instrumental",
+        view: "loudness",
+        viewLabel: "Loudness",
+        title: "Instrumental Only · Loudness",
+        kind: "waveform",
+        requiresStems: true,
+        dotColor: "#2dd4bf",
+        playedColor: "#2dd4bf",
+        unplayedColor: "#1d3d3f",
+      },
+      "annotations:marks": {
+        id: "annotations:marks",
+        source: "annotations",
+        view: "marks",
+        viewLabel: "Sections & Moments",
+        title: "Annotations · Sections & Moments",
+        kind: "annotations",
+        requiresStems: false,
+        dotColor: "#34d399",
+      },
+    };
+
+    const DEFAULT_LANES = ["full:loudness", "vocals:pitch", "annotations:marks"];
+    const STORAGE_KEY_LANES = "mfmt_lanes_v2";
+
+    function loadSavedLanes() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_LANES);
+        if (!raw) return [...DEFAULT_LANES];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [...DEFAULT_LANES];
+        const unique = [];
+        for (const id of parsed) {
+          if (LANE_CATALOG[id] && !unique.includes(id)) unique.push(id);
+        }
+        return unique.length > 0 ? unique : [...DEFAULT_LANES];
+      } catch {
+        return [...DEFAULT_LANES];
+      }
+    }
+
+    function persistLanes(lanes) {
+      try {
+        localStorage.setItem(STORAGE_KEY_LANES, JSON.stringify(lanes));
+      } catch {}
+    }
+
     const state = {
       tracks: [],
       filteredTracks: [],
       currentTrackId: null,
-      items: [], // sorted latest -> oldest by created_at
-      trackTier: null, // "S"|"A"|"B"|"C"|"D"|"F" | null
+      audioSource: "full", // "full" | "vocals" | "instrumental"
+      featuresStatus: "missing", // "ready" | "processing" | "missing" | "error"
+      featuresMessage: "",
+      features: null,
+      fallbackFullPeaks: null,
+      lanes: loadSavedLanes(),
+      items: [], // sorted latest -> oldest
+      trackTier: null,
       trackNote: "",
-      activeSectionStart: null, // number | null
-      segmentStopAt: null, // number | null (for single-section replay)
+      activeSectionStart: null,
+      segmentStopAt: null,
       highlightedId: null,
-      peaks: null, // Float32Array | null
       saveTimer: null,
+      pollTimer: null,
       isScrubbing: false,
+      dragLaneId: null,
+      hoverPct: null,
     };
 
     const el = {
@@ -1120,22 +1257,17 @@
       sectionBtn: document.getElementById("sectionBtn"),
       sectionBtnLabel: document.getElementById("sectionBtnLabel"),
       annotateLatestBtn: document.getElementById("annotateLatestBtn"),
+      audioSourceSwitcher: document.getElementById("audioSourceSwitcher"),
+      extractStemsBtn: document.getElementById("extractStemsBtn"),
+      extractStatus: document.getElementById("extractStatus"),
+      laneSourceSelect: document.getElementById("laneSourceSelect"),
+      laneViewSelect: document.getElementById("laneViewSelect"),
+      addLaneBtn: document.getElementById("addLaneBtn"),
       recordingBanner: document.getElementById("recordingBanner"),
       recordingText: document.getElementById("recordingText"),
       finishSectionBtn: document.getElementById("finishSectionBtn"),
       cancelSectionBtn: document.getElementById("cancelSectionBtn"),
-      waveformTrack: document.getElementById("waveformTrack"),
-      waveformCanvas: document.getElementById("waveformCanvas"),
-      waveformStatus: document.getElementById("waveformStatus"),
-      waveformHoverLine: document.getElementById("waveformHoverLine"),
-      waveformHoverTime: document.getElementById("waveformHoverTime"),
-      waveformPlayhead: document.getElementById("waveformPlayhead"),
-      annotationsTimeline: document.getElementById("annotationsTimeline"),
-      sectionsLane: document.getElementById("sectionsLane"),
-      momentsLane: document.getElementById("momentsLane"),
-      annHoverLine: document.getElementById("annHoverLine"),
-      annPlayhead: document.getElementById("annPlayhead"),
-      timelineSummary: document.getElementById("timelineSummary"),
+      lanesContainer: document.getElementById("lanesContainer"),
       timeAxis: document.getElementById("timeAxis"),
       annCount: document.getElementById("annCount"),
       annotationsList: document.getElementById("annotationsList"),
@@ -1149,7 +1281,7 @@
       el.toast.textContent = msg;
       el.toast.classList.add("show");
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.toast.classList.remove("show"), 2000);
+      toastTimer = setTimeout(() => el.toast.classList.remove("show"), 2200);
     }
 
     function fmtTime(sec, showTenths = true) {
@@ -1164,8 +1296,17 @@
       return `${mins}:${String(Math.floor(rem)).padStart(2, "0")}`;
     }
 
+    function midiToNoteName(midi) {
+      if (midi === null || midi === undefined || !Number.isFinite(midi)) return "";
+      const rounded = Math.round(midi);
+      const name = NOTE_NAMES[((rounded % 12) + 12) % 12];
+      const octave = Math.floor(rounded / 12) - 1;
+      return `${name}${octave}`;
+    }
+
     function getDuration() {
       if (Number.isFinite(el.audio.duration) && el.audio.duration > 0) return el.audio.duration;
+      if (state.features && state.features.duration_s) return Number(state.features.duration_s);
       const track = state.tracks.find((t) => t.id === state.currentTrackId);
       return track && track.duration_s ? Number(track.duration_s) : 0;
     }
@@ -1174,12 +1315,18 @@
       return `ann_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     }
 
+    function round3(n) { return Math.round(n * 1000) / 1000; }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
     function sortItemsLatestFirst(items) {
-      return [...items].sort((a, b) => {
-        const ta = a.created_at || "";
-        const tb = b.created_at || "";
-        return tb.localeCompare(ta);
-      });
+      return [...items].sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
     }
 
     function isTypingTarget(target) {
@@ -1193,7 +1340,7 @@
       el.saveStatus.textContent = text || "";
     }
 
-    /* ---------- Data loading & persistence ---------- */
+    /* ---------- Track list & tier bar ---------- */
 
     async function loadTracks() {
       const resp = await fetch("/api/tracks");
@@ -1201,7 +1348,6 @@
       state.tracks = data.tracks || [];
       el.trackCount.textContent = String(state.tracks.length);
 
-      // Populate playlist filter
       const playlists = new Set();
       state.tracks.forEach((t) => (t.playlists || []).forEach((p) => playlists.add(p)));
       const currentVal = el.playlistFilter.value;
@@ -1217,7 +1363,9 @@
       applyTrackFilter();
 
       if (state.tracks.length > 0 && !state.currentTrackId) {
-        await selectTrack(state.tracks[0].id);
+        // Prefer selecting a track that already has stems (e.g. One of One demo) if present
+        const withStems = state.tracks.find((t) => t.has_stems);
+        await selectTrack((withStems || state.tracks[0]).id);
       } else if (state.tracks.length === 0) {
         renderEmptyTracks();
       }
@@ -1250,10 +1398,36 @@
       el.annotationsList.innerHTML = `<div class="empty-state">Download tracks first, then select one on the left to start listening and annotating.</div>`;
     }
 
+    function renderTrackList() {
+      if (state.tracks.length === 0) { renderEmptyTracks(); return; }
+      if (state.filteredTracks.length === 0) {
+        el.trackList.innerHTML = `<div class="empty-state" style="margin:8px;">No matching tracks</div>`;
+        return;
+      }
+      el.trackList.innerHTML = "";
+      state.filteredTracks.forEach((track) => {
+        const btn = document.createElement("button");
+        btn.className = `track-item ${track.id === state.currentTrackId ? "active" : ""}`;
+        btn.innerHTML = `
+          <div class="track-item-title">${escapeHtml(track.track_name)}</div>
+          <div class="track-item-meta">
+            <span class="track-item-artist">${escapeHtml(track.artist_names || "")}</span>
+            <span class="track-item-badges">
+              ${track.has_stems ? `<span class="mini-badge stems" title="Vocals & neural pitch ready">✦</span>` : ""}
+              ${track.tier ? `<span class="mini-badge tier-${escapeHtml(track.tier)}" title="${escapeHtml(track.tier)} Tier: ${escapeHtml(TIER_INFO[track.tier]?.full || "")}">${escapeHtml(track.tier)}</span>` : ""}
+              ${track.section_count ? `<span class="mini-badge s" title="Sections">${track.section_count}S</span>` : ""}
+              ${track.moment_count ? `<span class="mini-badge m" title="Moments">${track.moment_count}M</span>` : ""}
+            </span>
+          </div>
+        `;
+        btn.addEventListener("click", () => { btn.blur(); selectTrack(track.id); });
+        el.trackList.appendChild(btn);
+      });
+    }
+
     function renderTierBar() {
       const enabled = Boolean(state.currentTrackId);
       const current = state.trackTier;
-
       el.tierPills.innerHTML = "";
       TIERS.forEach((tier, idx) => {
         const info = TIER_INFO[tier];
@@ -1263,16 +1437,10 @@
         btn.disabled = !enabled;
         btn.innerHTML = `<span class="tier-pill-letter">${tier}</span><span class="tier-pill-desc">${escapeHtml(info.short)}</span>`;
         btn.title = `${tier} (${idx + 1}): ${info.full} — click active tier to clear`;
-        if (current === tier) {
-          btn.classList.add(`active-${tier}`);
-        }
-        btn.addEventListener("click", () => {
-          btn.blur();
-          setTrackTier(state.trackTier === tier ? null : tier);
-        });
+        if (current === tier) btn.classList.add(`active-${tier}`);
+        btn.addEventListener("click", () => { btn.blur(); setTrackTier(state.trackTier === tier ? null : tier); });
         el.tierPills.appendChild(btn);
       });
-
       el.tierReadout.className = current ? `tier-readout tier-${current}` : "tier-readout";
       el.tierReadout.textContent = current ? `${current} · ${TIER_INFO[current].short}` : "Unrated";
       el.trackNoteInput.disabled = !enabled;
@@ -1287,45 +1455,239 @@
       showToast(newTier ? `${newTier} Tier — ${TIER_INFO[newTier].short}` : "Cleared track tier");
     }
 
-    function renderTrackList() {
-      if (state.tracks.length === 0) {
-        renderEmptyTracks();
-        return;
-      }
-      if (state.filteredTracks.length === 0) {
-        el.trackList.innerHTML = `<div class="empty-state" style="margin:8px;">No matching tracks</div>`;
-        return;
-      }
-      el.trackList.innerHTML = "";
-      state.filteredTracks.forEach((track) => {
-        const btn = document.createElement("button");
-        btn.className = `track-item ${track.id === state.currentTrackId ? "active" : ""}`;
-        btn.innerHTML = `
-          <div class="track-item-title">${escapeHtml(track.track_name)}</div>
-          <div class="track-item-meta">
-            <span class="track-item-artist">${escapeHtml(track.artist_names || "")}</span>
-            <span class="track-item-badges">
-              ${track.tier ? `<span class="mini-badge tier-${escapeHtml(track.tier)}" title="${escapeHtml(track.tier)} Tier: ${escapeHtml(TIER_INFO[track.tier]?.full || "")}">${escapeHtml(track.tier)}</span>` : ""}
-              ${track.section_count ? `<span class="mini-badge s" title="Sections">${track.section_count}S</span>` : ""}
-              ${track.moment_count ? `<span class="mini-badge m" title="Moments">${track.moment_count}M</span>` : ""}
-            </span>
-          </div>
-        `;
-        btn.addEventListener("click", () => {
-          btn.blur();
-          selectTrack(track.id);
-        });
-        el.trackList.appendChild(btn);
+    /* ---------- Audio source switching & stem extraction ---------- */
+
+    function updateAudioSourceUI() {
+      const hasTrack = Boolean(state.currentTrackId);
+      const stemsReady = state.featuresStatus === "ready";
+      const processing = state.featuresStatus === "processing";
+
+      el.audioSourceSwitcher.querySelectorAll(".seg-btn").forEach((btn) => {
+        const src = btn.dataset.source;
+        btn.classList.toggle("active", src === state.audioSource);
+        btn.disabled = !hasTrack || (src !== "full" && !stemsReady);
       });
+
+      if (!hasTrack) {
+        el.extractStemsBtn.style.display = "none";
+        el.extractStatus.textContent = "";
+      } else if (stemsReady) {
+        el.extractStemsBtn.style.display = "none";
+        el.extractStatus.textContent = "Stems & vocal pitch ready";
+      } else if (processing) {
+        el.extractStemsBtn.style.display = "none";
+        el.extractStatus.textContent = state.featuresMessage || "Separating stems...";
+      } else {
+        el.extractStemsBtn.style.display = "inline-flex";
+        el.extractStemsBtn.disabled = false;
+        el.extractStatus.textContent = state.featuresStatus === "error" ? `Error: ${state.featuresMessage}` : "";
+      }
     }
 
-    function escapeHtml(str) {
-      return String(str || "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+    function switchAudioSource(newSource) {
+      if (!state.currentTrackId) return;
+      if (newSource !== "full" && state.featuresStatus !== "ready") {
+        showToast("Separate vocals first to play isolated stems");
+        return;
+      }
+      if (state.audioSource === newSource) return;
+
+      const curTime = el.audio.currentTime || 0;
+      const wasPlaying = !el.audio.paused;
+      state.audioSource = newSource;
+      updateAudioSourceUI();
+
+      const nextUrl = `/api/audio/${encodeURIComponent(state.currentTrackId)}?source=${encodeURIComponent(newSource)}`;
+      const onMeta = () => {
+        el.audio.removeEventListener("loadedmetadata", onMeta);
+        const dur = getDuration();
+        if (dur > 0) el.audio.currentTime = Math.max(0, Math.min(dur, curTime));
+        updatePlayhead();
+        if (wasPlaying) el.audio.play().catch(() => {});
+      };
+      el.audio.addEventListener("loadedmetadata", onMeta);
+      el.audio.src = nextUrl;
+      el.audio.load();
+
+      const labelMap = { full: "Full Mix", vocals: "Vocals Only", instrumental: "Instrumental Only" };
+      showToast(`Audio: ${labelMap[newSource]}`);
     }
+
+    function cycleAudioSource() {
+      if (state.featuresStatus !== "ready") {
+        showToast("Run 'Separate Vocals & Pitch' first to switch stems");
+        return;
+      }
+      const order = ["full", "vocals", "instrumental"];
+      const next = order[(order.indexOf(state.audioSource) + 1) % order.length];
+      switchAudioSource(next);
+    }
+
+    async function fetchTrackFeatures(trackId) {
+      clearTimeout(state.pollTimer);
+      const resp = await fetch(`/api/features/${encodeURIComponent(trackId)}`);
+      const data = await resp.json();
+      if (state.currentTrackId !== trackId) return;
+
+      state.featuresStatus = data.status || "missing";
+      state.featuresMessage = data.message || "";
+      state.features = data.features || null;
+
+      if (state.featuresStatus === "ready") {
+        const t = state.tracks.find((x) => x.id === trackId);
+        if (t && !t.has_stems) {
+          t.has_stems = true;
+          renderTrackList();
+        }
+      }
+
+      updateAudioSourceUI();
+      renderLanes();
+      updateTimeAxis();
+      updatePlayhead();
+
+      if (state.featuresStatus === "processing") {
+        state.pollTimer = setTimeout(() => fetchTrackFeatures(trackId), 1500);
+      }
+    }
+
+    async function triggerStemExtraction() {
+      if (!state.currentTrackId) return;
+      const trackId = state.currentTrackId;
+      state.featuresStatus = "processing";
+      state.featuresMessage = "Starting htdemucs + neural pitch tracker...";
+      updateAudioSourceUI();
+      renderLanes();
+
+      try {
+        const resp = await fetch(`/api/extract/${encodeURIComponent(trackId)}`, { method: "POST" });
+        const data = await resp.json();
+        if (state.currentTrackId !== trackId) return;
+        state.featuresStatus = data.status || "processing";
+        state.featuresMessage = data.message || "Extracting...";
+        updateAudioSourceUI();
+        renderLanes();
+        state.pollTimer = setTimeout(() => fetchTrackFeatures(trackId), 1200);
+      } catch (err) {
+        state.featuresStatus = "error";
+        state.featuresMessage = String(err);
+        updateAudioSourceUI();
+        renderLanes();
+      }
+    }
+
+    /* ---------- Lane picker (Source -> View, unique only) ---------- */
+
+    function getAvailableViewsForSource(sourceId) {
+      return Object.values(LANE_CATALOG).filter(
+        (lane) => lane.source === sourceId && !state.lanes.includes(lane.id)
+      );
+    }
+
+    function renderLanePicker() {
+      const prevSource = el.laneSourceSelect.value;
+      el.laneSourceSelect.innerHTML = "";
+      let firstAvailableSource = null;
+
+      LANE_SOURCES.forEach((src) => {
+        const remaining = getAvailableViewsForSource(src.id);
+        const opt = document.createElement("option");
+        opt.value = src.id;
+        opt.textContent = remaining.length > 0 ? src.label : `${src.label} (all added)`;
+        opt.disabled = remaining.length === 0;
+        if (remaining.length > 0 && !firstAvailableSource) firstAvailableSource = src.id;
+        el.laneSourceSelect.appendChild(opt);
+      });
+
+      if (prevSource && getAvailableViewsForSource(prevSource).length > 0) {
+        el.laneSourceSelect.value = prevSource;
+      } else if (firstAvailableSource) {
+        // Default picker to Vocals if available so adding vocal pitch is 1 click!
+        el.laneSourceSelect.value =
+          getAvailableViewsForSource("vocals").length > 0 ? "vocals" : firstAvailableSource;
+      }
+
+      renderLaneViewOptions();
+    }
+
+    function renderLaneViewOptions() {
+      const src = el.laneSourceSelect.value;
+      const available = getAvailableViewsForSource(src);
+      el.laneViewSelect.innerHTML = "";
+
+      if (available.length === 0) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "All lanes shown";
+        el.laneViewSelect.appendChild(opt);
+        el.laneViewSelect.disabled = true;
+        el.addLaneBtn.disabled = true;
+        return;
+      }
+
+      available.forEach((lane) => {
+        const opt = document.createElement("option");
+        opt.value = lane.id;
+        opt.textContent = lane.viewLabel;
+        el.laneViewSelect.appendChild(opt);
+      });
+      // Prefer Pitch when Vocals is chosen and Pitch is available
+      if (src === "vocals" && available.some((l) => l.id === "vocals:pitch")) {
+        el.laneViewSelect.value = "vocals:pitch";
+      }
+      el.laneViewSelect.disabled = false;
+      el.addLaneBtn.disabled = false;
+    }
+
+    function addSelectedLane() {
+      const laneId = el.laneViewSelect.value;
+      if (!laneId || !LANE_CATALOG[laneId] || state.lanes.includes(laneId)) return;
+      state.lanes.push(laneId);
+      persistLanes(state.lanes);
+      renderLanePicker();
+      renderLanes();
+      updatePlayhead();
+    }
+
+    function removeLane(laneId) {
+      if (state.lanes.length <= 1) {
+        showToast("Keep at least one lane visible");
+        return;
+      }
+      state.lanes = state.lanes.filter((id) => id !== laneId);
+      persistLanes(state.lanes);
+      renderLanePicker();
+      renderLanes();
+      updatePlayhead();
+    }
+
+    function moveLane(laneId, delta) {
+      const idx = state.lanes.indexOf(laneId);
+      const next = idx + delta;
+      if (idx < 0 || next < 0 || next >= state.lanes.length) return;
+      const copy = [...state.lanes];
+      [copy[idx], copy[next]] = [copy[next], copy[idx]];
+      state.lanes = copy;
+      persistLanes(state.lanes);
+      renderLanes();
+      updatePlayhead();
+    }
+
+    function reorderLaneByDrop(dragId, targetId) {
+      if (!dragId || !targetId || dragId === targetId) return;
+      const from = state.lanes.indexOf(dragId);
+      const to = state.lanes.indexOf(targetId);
+      if (from < 0 || to < 0) return;
+      const copy = [...state.lanes];
+      const [moved] = copy.splice(from, 1);
+      copy.splice(to, 0, moved);
+      state.lanes = copy;
+      persistLanes(state.lanes);
+      renderLanes();
+      updatePlayhead();
+    }
+
+    /* ---------- Track selection & fallback full-mix waveform ---------- */
 
     async function selectTrack(trackId) {
       if (state.currentTrackId && state.saveTimer) {
@@ -1335,11 +1697,16 @@
       const track = state.tracks.find((t) => t.id === trackId);
       if (!track) return;
 
+      clearTimeout(state.pollTimer);
       state.currentTrackId = trackId;
+      state.audioSource = "full";
+      state.featuresStatus = "missing";
+      state.featuresMessage = "";
+      state.features = null;
+      state.fallbackFullPeaks = null;
       state.activeSectionStart = null;
       state.segmentStopAt = null;
       state.highlightedId = null;
-      state.peaks = null;
       updateRecordingUI();
 
       el.trackTitle.textContent = track.track_name;
@@ -1348,7 +1715,6 @@
         ${(track.playlists || []).map((p) => `<span class="playlist-tag">${escapeHtml(p)}</span>`).join("")}
       `;
 
-      // Enable controls
       el.playPauseBtn.disabled = false;
       el.backBtn.disabled = false;
       el.fwdBtn.disabled = false;
@@ -1356,7 +1722,6 @@
       el.sectionBtn.disabled = false;
       el.annotateLatestBtn.disabled = false;
 
-      // Load annotations
       const resp = await fetch(`/api/annotations/${encodeURIComponent(trackId)}`);
       const annData = await resp.json();
       state.items = sortItemsLatestFirst(annData.items || []);
@@ -1364,8 +1729,7 @@
       state.trackNote = annData.track_note || "";
       setSaveStatus("", "");
 
-      // Load audio
-      const audioUrl = `/api/audio/${encodeURIComponent(trackId)}`;
+      const audioUrl = `/api/audio/${encodeURIComponent(trackId)}?source=full`;
       el.audio.pause();
       el.audio.src = audioUrl;
       el.audio.load();
@@ -1374,10 +1738,48 @@
       renderTierBar();
       renderTrackList();
       renderAnnotationsList();
-      renderTimeline();
+      updateAudioSourceUI();
+      renderLanePicker();
+      renderLanes();
       updateTimeAxis();
       updatePlayhead();
-      decodeWaveform(trackId, audioUrl);
+
+      fetchTrackFeatures(trackId);
+      decodeFallbackWaveform(trackId, audioUrl);
+    }
+
+    async function decodeFallbackWaveform(trackId, url) {
+      try {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new Ctx();
+        }
+        const resp = await fetch(url);
+        const buf = await resp.arrayBuffer();
+        const decoded = await audioCtx.decodeAudioData(buf);
+        if (state.currentTrackId !== trackId) return;
+
+        const channel = decoded.getChannelData(0);
+        const bars = 260;
+        const blockSize = Math.max(1, Math.floor(channel.length / bars));
+        const peaks = new Float32Array(bars);
+        let maxPeak = 0.001;
+        for (let i = 0; i < bars; i++) {
+          let peak = 0;
+          const start = i * blockSize;
+          const end = Math.min(channel.length, start + blockSize);
+          const step = Math.max(1, Math.floor((end - start) / 64));
+          for (let j = start; j < end; j += step) {
+            const val = Math.abs(channel[j]);
+            if (val > peak) peak = val;
+          }
+          peaks[i] = peak;
+          if (peak > maxPeak) maxPeak = peak;
+        }
+        for (let i = 0; i < bars; i++) peaks[i] /= maxPeak;
+        state.fallbackFullPeaks = peaks;
+        drawAllCanvases();
+      } catch {}
     }
 
     function scheduleSave() {
@@ -1402,7 +1804,6 @@
           }),
         });
         if (!resp.ok) throw new Error("Save failed");
-        // Update sidebar counts & tier
         const t = state.tracks.find((x) => x.id === trackId);
         if (t) {
           t.tier = state.trackTier;
@@ -1411,61 +1812,230 @@
           renderTrackList();
         }
         setSaveStatus("saved", "Saved");
-      } catch (err) {
+      } catch {
         setSaveStatus("error", "Save error");
         showToast("Failed to save annotations");
       }
     }
 
-    /* ---------- Waveform rendering ---------- */
+    /* ---------- Modular Lanes Rendering ---------- */
 
-    async function decodeWaveform(trackId, url) {
-      el.waveformStatus.textContent = "Loading waveform...";
-      drawWaveform();
-      try {
-        if (!audioCtx) {
-          const Ctx = window.AudioContext || window.webkitAudioContext;
-          audioCtx = new Ctx();
-        }
-        const resp = await fetch(url);
-        const buf = await resp.arrayBuffer();
-        const decoded = await audioCtx.decodeAudioData(buf);
-        if (state.currentTrackId !== trackId) return;
+    function renderLanes() {
+      el.lanesContainer.innerHTML = "";
+      const stemsReady = state.featuresStatus === "ready" && state.features;
+      const processing = state.featuresStatus === "processing";
 
-        const channel = decoded.getChannelData(0);
-        const bars = 240;
-        const blockSize = Math.max(1, Math.floor(channel.length / bars));
-        const peaks = new Float32Array(bars);
-        let maxPeak = 0.001;
-        for (let i = 0; i < bars; i++) {
-          let peak = 0;
-          const start = i * blockSize;
-          const end = Math.min(channel.length, start + blockSize);
-          const step = Math.max(1, Math.floor((end - start) / 64));
-          for (let j = start; j < end; j += step) {
-            const val = Math.abs(channel[j]);
-            if (val > peak) peak = val;
+      state.lanes.forEach((laneId, index) => {
+        const def = LANE_CATALOG[laneId];
+        if (!def) return;
+
+        const wrapper = document.createElement("div");
+        wrapper.className = "lane-wrapper";
+        wrapper.dataset.laneId = laneId;
+
+        const header = document.createElement("div");
+        header.className = "lane-header";
+        header.draggable = true;
+        header.addEventListener("dragstart", (ev) => {
+          state.dragLaneId = laneId;
+          wrapper.classList.add("dragging");
+          ev.dataTransfer.effectAllowed = "move";
+          ev.dataTransfer.setData("text/plain", laneId);
+        });
+        header.addEventListener("dragend", () => {
+          state.dragLaneId = null;
+          wrapper.classList.remove("dragging");
+          document.querySelectorAll(".lane-wrapper.drag-over").forEach((w) => w.classList.remove("drag-over"));
+        });
+
+        wrapper.addEventListener("dragover", (ev) => {
+          if (!state.dragLaneId || state.dragLaneId === laneId) return;
+          ev.preventDefault();
+          wrapper.classList.add("drag-over");
+        });
+        wrapper.addEventListener("dragleave", () => wrapper.classList.remove("drag-over"));
+        wrapper.addEventListener("drop", (ev) => {
+          ev.preventDefault();
+          wrapper.classList.remove("drag-over");
+          reorderLaneByDrop(state.dragLaneId, laneId);
+        });
+
+        const left = document.createElement("div");
+        left.className = "lane-header-left";
+        left.innerHTML = `
+          <span class="drag-handle" title="Drag to reorder">⋮⋮</span>
+          <span class="lane-dot" style="background:${def.dotColor}"></span>
+          <span class="lane-title">${escapeHtml(def.title)}</span>
+          <span class="lane-meta" data-meta-for="${laneId}"></span>
+        `;
+
+        const actions = document.createElement("div");
+        actions.className = "lane-header-actions";
+
+        const upBtn = document.createElement("button");
+        upBtn.className = "lane-icon-btn";
+        upBtn.textContent = "↑";
+        upBtn.title = "Move lane up";
+        upBtn.disabled = index === 0;
+        upBtn.addEventListener("click", () => { upBtn.blur(); moveLane(laneId, -1); });
+
+        const downBtn = document.createElement("button");
+        downBtn.className = "lane-icon-btn";
+        downBtn.textContent = "↓";
+        downBtn.title = "Move lane down";
+        downBtn.disabled = index === state.lanes.length - 1;
+        downBtn.addEventListener("click", () => { downBtn.blur(); moveLane(laneId, 1); });
+
+        const remBtn = document.createElement("button");
+        remBtn.className = "lane-icon-btn remove";
+        remBtn.innerHTML = "&times;";
+        remBtn.title = "Remove lane";
+        remBtn.addEventListener("click", () => { remBtn.blur(); removeLane(laneId); });
+
+        actions.appendChild(upBtn);
+        actions.appendChild(downBtn);
+        actions.appendChild(remBtn);
+
+        header.appendChild(left);
+        header.appendChild(actions);
+        wrapper.appendChild(header);
+
+        const body = document.createElement("div");
+        body.className = `lane-body kind-${def.kind}`;
+        body.dataset.laneId = laneId;
+
+        if (def.kind === "waveform" || def.kind === "pitch") {
+          const canvas = document.createElement("canvas");
+          canvas.className = "lane-canvas";
+          canvas.dataset.canvasFor = laneId;
+          body.appendChild(canvas);
+
+          if (def.requiresStems && !stemsReady) {
+            const ov = document.createElement("div");
+            ov.className = "lane-overlay-empty";
+            if (processing) {
+              ov.innerHTML = `<span>${escapeHtml(state.featuresMessage || "Extracting stems & vocal pitch...")}</span>`;
+            } else {
+              ov.innerHTML = `<span>Vocals &amp; pitch not extracted for this track yet.</span>`;
+              const exBtn = document.createElement("button");
+              exBtn.className = "btn btn-stems";
+              exBtn.textContent = "Separate Vocals & Pitch";
+              exBtn.addEventListener("click", (ev) => {
+                ev.stopPropagation();
+                exBtn.blur();
+                triggerStemExtraction();
+              });
+              ov.appendChild(exBtn);
+            }
+            body.appendChild(ov);
           }
-          peaks[i] = peak;
-          if (peak > maxPeak) maxPeak = peak;
+        } else if (def.kind === "annotations") {
+          const secLane = document.createElement("div");
+          secLane.className = "timeline-lane-sections";
+          secLane.dataset.sectionsLane = "true";
+          const momLane = document.createElement("div");
+          momLane.className = "timeline-lane-moments";
+          momLane.dataset.momentsLane = "true";
+          body.appendChild(secLane);
+          body.appendChild(momLane);
         }
-        for (let i = 0; i < bars; i++) peaks[i] /= maxPeak;
-        state.peaks = peaks;
-        el.waveformStatus.textContent = "";
-        drawWaveform();
-      } catch (_err) {
-        if (state.currentTrackId !== trackId) return;
-        state.peaks = null;
-        el.waveformStatus.textContent = "";
-        drawWaveform();
+
+        const hoverLine = document.createElement("div");
+        hoverLine.className = "hover-line";
+        const hoverBadge = document.createElement("div");
+        hoverBadge.className = "hover-badge";
+        const playhead = document.createElement("div");
+        playhead.className = "playhead";
+
+        body.appendChild(hoverLine);
+        body.appendChild(hoverBadge);
+        body.appendChild(playhead);
+
+        bindLaneScrubbing(body, laneId);
+        wrapper.appendChild(body);
+        el.lanesContainer.appendChild(wrapper);
+      });
+
+      renderAnnotationsInLanes();
+      drawAllCanvases();
+      requestAnimationFrame(() => drawAllCanvases());
+      updateLaneMetadataLabels();
+    }
+
+    function getPitchSampleAtTime(sec) {
+      const vp = state.features && state.features.vocal_pitch;
+      if (!vp || !Array.isArray(vp.midi) || vp.midi.length === 0) return null;
+      const idx = Math.round(sec / (vp.hop_s || 0.025));
+      if (idx < 0 || idx >= vp.midi.length) return null;
+      const midi = vp.midi[idx];
+      if (midi === null || midi === undefined) return null;
+      return {
+        midi,
+        hz: vp.hz ? vp.hz[idx] : null,
+        note: midiToNoteName(midi),
+        confidence: vp.confidence ? vp.confidence[idx] : 1,
+      };
+    }
+
+    function updateLaneMetadataLabels() {
+      const sections = state.items.filter((i) => i.type === "section").length;
+      const moments = state.items.filter((i) => i.type === "moment").length;
+      const annMeta = el.lanesContainer.querySelector('[data-meta-for="annotations:marks"]');
+      if (annMeta) {
+        annMeta.textContent = `${sections} section${sections === 1 ? "" : "s"} · ${moments} moment${moments === 1 ? "" : "s"}`;
+      }
+
+      const pitchMeta = el.lanesContainer.querySelector('[data-meta-for="vocals:pitch"]');
+      if (pitchMeta) {
+        if (state.featuresStatus === "ready" && state.features && state.features.vocal_pitch) {
+          const sample = getPitchSampleAtTime(el.audio.currentTime || 0);
+          if (sample) {
+            pitchMeta.textContent = `Now: ${sample.note} (${Math.round(sample.hz)} Hz)`;
+          } else {
+            const vp = state.features.vocal_pitch;
+            pitchMeta.textContent = `${midiToNoteName(vp.midi_min)}–${midiToNoteName(vp.midi_max)} · ${vp.method}`;
+          }
+        } else {
+          pitchMeta.textContent = "htdemucs + torchcrepe";
+        }
       }
     }
 
-    function drawWaveform() {
-      const canvas = el.waveformCanvas;
-      const rect = el.waveformTrack.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
+    function drawAllCanvases() {
+      state.lanes.forEach((laneId) => {
+        const def = LANE_CATALOG[laneId];
+        if (!def) return;
+        const canvas = el.lanesContainer.querySelector(`canvas[data-canvas-for="${laneId}"]`);
+        if (!canvas) return;
+        if (def.kind === "waveform") {
+          drawWaveformCanvas(canvas, def);
+        } else if (def.kind === "pitch") {
+          drawPitchCanvas(canvas);
+        }
+      });
+    }
 
+    function drawSectionShading(ctx, w, h, dur) {
+      if (dur <= 0) return;
+      state.items.forEach((item) => {
+        if (item.type !== "section") return;
+        const x1 = (item.start / dur) * w;
+        const x2 = (item.end / dur) * w;
+        ctx.fillStyle = "rgba(52, 211, 153, 0.11)";
+        ctx.fillRect(x1, 0, Math.max(2, x2 - x1), h);
+      });
+      if (state.activeSectionStart !== null) {
+        const cur = el.audio.currentTime || 0;
+        const s1 = Math.min(state.activeSectionStart, cur);
+        const s2 = Math.max(state.activeSectionStart, cur);
+        ctx.fillStyle = "rgba(244, 63, 94, 0.18)";
+        ctx.fillRect((s1 / dur) * w, 0, Math.max(2, ((s2 - s1) / dur) * w), h);
+      }
+    }
+
+    function drawWaveformCanvas(canvas, def) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
       const dpr = window.devicePixelRatio || 1;
       canvas.width = Math.round(rect.width * dpr);
       canvas.height = Math.round(rect.height * dpr);
@@ -1476,49 +2046,210 @@
       const h = rect.height;
       const mid = h / 2;
       const dur = getDuration();
-      const progress = dur > 0 ? Math.max(0, Math.min(1, el.audio.currentTime / dur)) : 0;
+      const progress = dur > 0 ? Math.max(0, Math.min(1, (el.audio.currentTime || 0) / dur)) : 0;
 
       ctx.clearRect(0, 0, w, h);
+      drawSectionShading(ctx, w, h, dur);
 
-      // Subtle background shading for marked sections inside the waveform too
-      if (dur > 0) {
-        state.items.forEach((item) => {
-          if (item.type !== "section") return;
-          const x1 = (item.start / dur) * w;
-          const x2 = (item.end / dur) * w;
-          ctx.fillStyle = "rgba(52, 211, 153, 0.11)";
-          ctx.fillRect(x1, 0, Math.max(2, x2 - x1), h);
-        });
-        if (state.activeSectionStart !== null) {
-          const s1 = Math.min(state.activeSectionStart, el.audio.currentTime);
-          const s2 = Math.max(state.activeSectionStart, el.audio.currentTime);
-          ctx.fillStyle = "rgba(244, 63, 94, 0.18)";
-          ctx.fillRect((s1 / dur) * w, 0, Math.max(2, ((s2 - s1) / dur) * w), h);
-        }
+      let peaks = null;
+      if (state.features && state.features.loudness && state.features.loudness[def.source]) {
+        peaks = state.features.loudness[def.source];
+      } else if (def.source === "full" && state.fallbackFullPeaks) {
+        peaks = state.fallbackFullPeaks;
       }
 
-      if (state.peaks) {
-        const bars = state.peaks.length;
+      if (peaks && peaks.length > 0) {
+        const bars = peaks.length;
         const barStep = w / bars;
-        const barWidth = Math.max(1.5, barStep * 0.68);
+        const barWidth = Math.max(1.2, barStep * 0.72);
         for (let i = 0; i < bars; i++) {
-          const amp = Math.max(0.06, state.peaks[i]);
-          const barH = amp * (h * 0.8);
+          const amp = Math.max(0.05, peaks[i]);
+          const barH = amp * (h * 0.82);
           const x = i * barStep + (barStep - barWidth) / 2;
           const barFrac = (i + 0.5) / bars;
-          ctx.fillStyle = barFrac <= progress ? "#60a5fa" : "#334155";
+          ctx.fillStyle = barFrac <= progress ? def.playedColor : def.unplayedColor;
           ctx.fillRect(x, mid - barH / 2, barWidth, barH);
         }
-      } else {
-        // Fallback sleek progress bar
+      } else if (!def.requiresStems) {
         ctx.fillStyle = "#1e293b";
         ctx.fillRect(0, mid - 5, w, 10);
-        ctx.fillStyle = "#60a5fa";
+        ctx.fillStyle = def.playedColor;
         ctx.fillRect(0, mid - 5, w * progress, 10);
       }
     }
 
-    /* ---------- Timeline & playhead rendering ---------- */
+    function drawPitchCanvas(canvas) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+
+      const w = rect.width;
+      const h = rect.height;
+      const padY = 10;
+      const plotH = h - padY * 2;
+      const dur = getDuration();
+      const curTime = el.audio.currentTime || 0;
+
+      ctx.clearRect(0, 0, w, h);
+      drawSectionShading(ctx, w, h, dur);
+
+      const vp = state.features && state.features.vocal_pitch;
+      if (!vp || !Array.isArray(vp.midi) || vp.midi.length === 0 || dur <= 0) return;
+
+      const midiMin = Number(vp.midi_min ?? 48);
+      const midiMax = Number(vp.midi_max ?? 84);
+      const span = Math.max(12, midiMax - midiMin);
+      const yForMidi = (m) => padY + plotH * (1 - (m - midiMin) / span);
+
+      // Subtle horizontal note gridlines (C and G notes)
+      ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textBaseline = "middle";
+      const startNote = Math.ceil(midiMin);
+      const endNote = Math.floor(midiMax);
+      for (let m = startNote; m <= endNote; m++) {
+        const mod = ((m % 12) + 12) % 12;
+        if (mod !== 0 && mod !== 7) continue; // C and G gridlines
+        const y = yForMidi(m);
+        ctx.strokeStyle = mod === 0 ? "rgba(255,255,255,0.11)" : "rgba(255,255,255,0.05)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+
+        ctx.fillStyle = "rgba(148, 163, 184, 0.72)";
+        ctx.fillText(midiToNoteName(m), 6, Math.max(8, Math.min(h - 8, y)));
+      }
+
+      // Draw continuous line segments for voiced frames
+      const hop = vp.hop_s || 0.025;
+      const midiArr = vp.midi;
+      const totalFrames = midiArr.length;
+      const playX = Math.max(0, Math.min(w, (curTime / dur) * w));
+
+      function strokePitchPass(clipLeft, clipRight, strokeStyle, lineWidth) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(clipLeft, 0, Math.max(0, clipRight - clipLeft), h);
+        ctx.clip();
+
+        ctx.strokeStyle = strokeStyle;
+        ctx.lineWidth = lineWidth;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.beginPath();
+
+        let inSeg = false;
+        let prevMidi = null;
+        for (let i = 0; i < totalFrames; i++) {
+          const m = midiArr[i];
+          if (m === null || m === undefined) {
+            inSeg = false;
+            prevMidi = null;
+            continue;
+          }
+          const t = i * hop;
+          const x = (t / dur) * w;
+          const y = yForMidi(Math.max(midiMin, Math.min(midiMax, m)));
+          // Break line on huge instantaneous unmusical discontinuity (>14 semitones in 1 frame)
+          if (!inSeg || (prevMidi !== null && Math.abs(m - prevMidi) > 14)) {
+            ctx.moveTo(x, y);
+            inSeg = true;
+          } else {
+            ctx.lineTo(x, y);
+          }
+          prevMidi = m;
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Unplayed portion (right of playhead) + Played portion (brighter pink left of playhead)
+      strokePitchPass(playX, w, "#c084fc", 2.0);
+      strokePitchPass(0, playX, "#fb7185", 2.5);
+
+      // Highlight dot at current playhead vocal pitch
+      const curSample = getPitchSampleAtTime(curTime);
+      if (curSample) {
+        const cy = yForMidi(Math.max(midiMin, Math.min(midiMax, curSample.midi)));
+        ctx.fillStyle = "#fde047";
+        ctx.beginPath();
+        ctx.arc(playX, cy, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#0c0f14";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+
+    function renderAnnotationsInLanes() {
+      const secLane = el.lanesContainer.querySelector('[data-sections-lane="true"]');
+      const momLane = el.lanesContainer.querySelector('[data-moments-lane="true"]');
+      if (!secLane || !momLane) return;
+
+      secLane.innerHTML = "";
+      momLane.innerHTML = "";
+      const dur = getDuration();
+      if (dur <= 0) return;
+
+      state.items.forEach((item) => {
+        if (item.type === "section") {
+          const div = document.createElement("div");
+          div.className = `tl-section ${item.id === state.highlightedId ? "highlighted" : ""}`;
+          const leftPct = Math.max(0, Math.min(100, (item.start / dur) * 100));
+          const widthPct = Math.max(0.4, Math.min(100 - leftPct, ((item.end - item.start) / dur) * 100));
+          div.style.left = `${leftPct}%`;
+          div.style.width = `${widthPct}%`;
+          div.title = `Section ${fmtTime(item.start)} → ${fmtTime(item.end)}${item.note ? `\n${item.note}` : ""}`;
+          div.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            seekTo(item.start);
+            highlightItem(item.id);
+          });
+          secLane.appendChild(div);
+        } else if (item.type === "moment") {
+          const div = document.createElement("div");
+          div.className = `tl-moment ${item.id === state.highlightedId ? "highlighted" : ""}`;
+          const leftPct = Math.max(0, Math.min(100, (item.time / dur) * 100));
+          div.style.left = `${leftPct}%`;
+          div.title = `Moment @ ${fmtTime(item.time)}${item.note ? `\n${item.note}` : ""}`;
+          div.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            seekTo(item.time);
+            highlightItem(item.id);
+          });
+          momLane.appendChild(div);
+        }
+      });
+
+      updateLiveSectionBar();
+      updateLaneMetadataLabels();
+    }
+
+    function updateLiveSectionBar() {
+      const secLane = el.lanesContainer.querySelector('[data-sections-lane="true"]');
+      if (!secLane) return;
+      let liveEl = secLane.querySelector(".tl-section.live");
+      const dur = getDuration();
+      if (state.activeSectionStart === null || dur <= 0) {
+        if (liveEl) liveEl.remove();
+        return;
+      }
+      if (!liveEl) {
+        liveEl = document.createElement("div");
+        liveEl.className = "tl-section live";
+        secLane.appendChild(liveEl);
+      }
+      const cur = el.audio.currentTime || 0;
+      const s = Math.min(state.activeSectionStart, cur);
+      const e = Math.max(state.activeSectionStart, cur);
+      liveEl.style.left = `${(s / dur) * 100}%`;
+      liveEl.style.width = `${Math.max(0.3, ((e - s) / dur) * 100)}%`;
+    }
 
     function updateTimeAxis() {
       const dur = getDuration();
@@ -1545,8 +2276,10 @@
 
       el.currentTimeText.textContent = fmtTime(cur, true);
       el.durationText.textContent = fmtTime(dur, true);
-      el.waveformPlayhead.style.left = `${pct}%`;
-      el.annPlayhead.style.left = `${pct}%`;
+
+      el.lanesContainer.querySelectorAll(".playhead").forEach((ph) => {
+        ph.style.left = `${pct}%`;
+      });
 
       if (state.activeSectionStart !== null) {
         const s = Math.min(state.activeSectionStart, cur);
@@ -1555,84 +2288,95 @@
         updateLiveSectionBar();
       }
 
-      drawWaveform();
+      drawAllCanvases();
+      updateLaneMetadataLabels();
     }
 
-    function updateLiveSectionBar() {
-      let liveEl = el.sectionsLane.querySelector(".tl-section.live");
+    function syncHoverAcrossLanes(pct, activeLaneId) {
       const dur = getDuration();
-      if (state.activeSectionStart === null || dur <= 0) {
-        if (liveEl) liveEl.remove();
-        return;
-      }
-      if (!liveEl) {
-        liveEl = document.createElement("div");
-        liveEl.className = "tl-section live";
-        el.sectionsLane.appendChild(liveEl);
-      }
-      const cur = el.audio.currentTime || 0;
-      const s = Math.min(state.activeSectionStart, cur);
-      const e = Math.max(state.activeSectionStart, cur);
-      liveEl.style.left = `${(s / dur) * 100}%`;
-      liveEl.style.width = `${Math.max(0.3, ((e - s) / dur) * 100)}%`;
+      const t = pct !== null && dur > 0 ? (pct / 100) * dur : 0;
+      el.lanesContainer.querySelectorAll(".lane-body").forEach((body) => {
+        const line = body.querySelector(".hover-line");
+        const badge = body.querySelector(".hover-badge");
+        if (!line || !badge) return;
+        if (pct === null) {
+          line.style.display = "none";
+          badge.style.display = "none";
+          return;
+        }
+        line.style.display = "block";
+        line.style.left = `${pct}%`;
+
+        const lid = body.dataset.laneId;
+        if (lid === activeLaneId) {
+          let label = fmtTime(t, true);
+          if (lid === "vocals:pitch") {
+            const sample = getPitchSampleAtTime(t);
+            if (sample) label += ` · ${sample.note} (${Math.round(sample.hz)} Hz)`;
+          }
+          badge.style.display = "block";
+          badge.style.left = `${Math.max(8, Math.min(92, pct))}%`;
+          badge.textContent = label;
+        } else {
+          badge.style.display = "none";
+        }
+      });
     }
 
-    function renderTimeline() {
-      el.sectionsLane.innerHTML = "";
-      el.momentsLane.innerHTML = "";
+    function bindLaneScrubbing(body, laneId) {
+      function clientXToPct(clientX) {
+        const rect = body.getBoundingClientRect();
+        if (rect.width <= 0) return 0;
+        return Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+      }
 
-      const dur = getDuration();
-      const sections = state.items.filter((i) => i.type === "section");
-      const moments = state.items.filter((i) => i.type === "moment");
-      el.timelineSummary.textContent = `${sections.length} section${sections.length === 1 ? "" : "s"} · ${moments.length} moment${moments.length === 1 ? "" : "s"}`;
-
-      if (dur <= 0) return;
-
-      sections.forEach((sec) => {
-        const div = document.createElement("div");
-        div.className = `tl-section ${sec.id === state.highlightedId ? "highlighted" : ""}`;
-        const leftPct = Math.max(0, Math.min(100, (sec.start / dur) * 100));
-        const widthPct = Math.max(0.4, Math.min(100 - leftPct, ((sec.end - sec.start) / dur) * 100));
-        div.style.left = `${leftPct}%`;
-        div.style.width = `${widthPct}%`;
-        div.title = `Section ${fmtTime(sec.start)} → ${fmtTime(sec.end)}${sec.note ? `\n${sec.note}` : ""}`;
-        div.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          seekTo(sec.start);
-          highlightItem(sec.id);
-        });
-        el.sectionsLane.appendChild(div);
+      body.addEventListener("pointerdown", (ev) => {
+        if (ev.button !== 0) return;
+        if (
+          ev.target.classList.contains("tl-section") ||
+          ev.target.classList.contains("tl-moment") ||
+          ev.target.closest("button")
+        ) {
+          return;
+        }
+        state.isScrubbing = true;
+        state.segmentStopAt = null;
+        body.setPointerCapture(ev.pointerId);
+        const pct = clientXToPct(ev.clientX);
+        seekTo((pct / 100) * getDuration());
       });
 
-      moments.forEach((mom) => {
-        const div = document.createElement("div");
-        div.className = `tl-moment ${mom.id === state.highlightedId ? "highlighted" : ""}`;
-        const leftPct = Math.max(0, Math.min(100, (mom.time / dur) * 100));
-        div.style.left = `${leftPct}%`;
-        div.title = `Moment @ ${fmtTime(mom.time)}${mom.note ? `\n${mom.note}` : ""}`;
-        div.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          seekTo(mom.time);
-          highlightItem(mom.id);
-        });
-        el.momentsLane.appendChild(div);
+      body.addEventListener("pointermove", (ev) => {
+        const pct = clientXToPct(ev.clientX);
+        syncHoverAcrossLanes(pct, laneId);
+        if (state.isScrubbing) {
+          seekTo((pct / 100) * getDuration());
+        }
       });
 
-      updateLiveSectionBar();
-      drawWaveform();
+      body.addEventListener("pointerup", (ev) => {
+        if (state.isScrubbing) {
+          state.isScrubbing = false;
+          if (body.hasPointerCapture(ev.pointerId)) body.releasePointerCapture(ev.pointerId);
+        }
+      });
+
+      body.addEventListener("pointerleave", () => {
+        if (!state.isScrubbing) syncHoverAcrossLanes(null, null);
+      });
     }
+
+    /* ---------- Annotations list (Latest -> Oldest) ---------- */
 
     function highlightItem(id) {
       state.highlightedId = id;
-      renderTimeline();
+      renderAnnotationsInLanes();
       document.querySelectorAll(".ann-card").forEach((card) => {
         card.classList.toggle("highlighted", card.dataset.id === id);
       });
       const card = el.annotationsList.querySelector(`.ann-card[data-id="${id}"]`);
       if (card) card.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
-
-    /* ---------- Annotations list (Latest -> Oldest) ---------- */
 
     function renderAnnotationsList() {
       el.annCount.textContent = String(state.items.length);
@@ -1707,12 +2451,11 @@
         input.addEventListener("input", () => {
           item.note = input.value;
           scheduleSave();
-          // Update tooltip on timeline lazily
-          renderTimeline();
+          renderAnnotationsInLanes();
         });
         input.addEventListener("focus", () => {
           state.highlightedId = item.id;
-          renderTimeline();
+          renderAnnotationsInLanes();
         });
         input.addEventListener("keydown", (ev) => {
           if (ev.key === "Enter" || ev.key === "Escape") {
@@ -1731,7 +2474,8 @@
           state.items = state.items.filter((x) => x.id !== item.id);
           if (state.highlightedId === item.id) state.highlightedId = null;
           renderAnnotationsList();
-          renderTimeline();
+          renderAnnotationsInLanes();
+          drawAllCanvases();
           saveAnnotationsNow();
         });
 
@@ -1748,11 +2492,8 @@
     function togglePlayPause() {
       if (!state.currentTrackId) return;
       state.segmentStopAt = null;
-      if (el.audio.paused) {
-        el.audio.play();
-      } else {
-        el.audio.pause();
-      }
+      if (el.audio.paused) el.audio.play();
+      else el.audio.pause();
     }
 
     function seekTo(seconds) {
@@ -1770,17 +2511,12 @@
     function markMoment() {
       if (!state.currentTrackId) return;
       const t = round3(el.audio.currentTime || 0);
-      const item = {
-        id: makeId(),
-        type: "moment",
-        time: t,
-        note: "",
-        created_at: new Date().toISOString(),
-      };
+      const item = { id: makeId(), type: "moment", time: t, note: "", created_at: new Date().toISOString() };
       state.items.unshift(item);
       state.highlightedId = item.id;
       renderAnnotationsList();
-      renderTimeline();
+      renderAnnotationsInLanes();
+      drawAllCanvases();
       saveAnnotationsNow();
       showToast(`Marked moment at ${fmtTime(t)}`);
     }
@@ -1792,7 +2528,7 @@
         state.activeSectionStart = now;
         updateRecordingUI();
         updateLiveSectionBar();
-        drawWaveform();
+        drawAllCanvases();
         showToast(`Section started at ${fmtTime(now)} — press S again to end`);
       } else {
         let start = state.activeSectionStart;
@@ -1800,7 +2536,6 @@
         if (end < start) [start, end] = [end, start];
         state.activeSectionStart = null;
         updateRecordingUI();
-
         const item = {
           id: makeId(),
           type: "section",
@@ -1812,7 +2547,8 @@
         state.items.unshift(item);
         state.highlightedId = item.id;
         renderAnnotationsList();
-        renderTimeline();
+        renderAnnotationsInLanes();
+        drawAllCanvases();
         saveAnnotationsNow();
         showToast(`Saved section ${fmtTime(start)} → ${fmtTime(end)}`);
       }
@@ -1823,7 +2559,7 @@
       state.activeSectionStart = null;
       updateRecordingUI();
       updateLiveSectionBar();
-      drawWaveform();
+      drawAllCanvases();
       showToast("Cancelled open section");
     }
 
@@ -1854,90 +2590,17 @@
       selectTrack(state.filteredTracks[nextIdx].id);
     }
 
-    function round3(n) {
-      return Math.round(n * 1000) / 1000;
-    }
-
-    /* ---------- Scrubbing & hover over both aligned bars ---------- */
-
-    function bindTimelineInteractions(container) {
-      function clientXToTime(clientX) {
-        const rect = container.getBoundingClientRect();
-        const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-        return frac * getDuration();
-      }
-
-      container.addEventListener("pointerdown", (ev) => {
-        if (ev.button !== 0) return;
-        if (ev.target.classList.contains("tl-section") || ev.target.classList.contains("tl-moment")) return;
-        state.isScrubbing = true;
-        state.segmentStopAt = null;
-        container.setPointerCapture(ev.pointerId);
-        seekTo(clientXToTime(ev.clientX));
-      });
-
-      container.addEventListener("pointermove", (ev) => {
-        const rect = container.getBoundingClientRect();
-        const x = Math.max(0, Math.min(rect.width, ev.clientX - rect.left));
-        const pct = rect.width > 0 ? (x / rect.width) * 100 : 0;
-        const t = (pct / 100) * getDuration();
-
-        el.waveformHoverLine.style.display = "block";
-        el.waveformHoverLine.style.left = `${pct}%`;
-        el.annHoverLine.style.display = "block";
-        el.annHoverLine.style.left = `${pct}%`;
-        el.waveformHoverTime.style.display = "block";
-        el.waveformHoverTime.style.left = `${Math.max(4, Math.min(96, pct))}%`;
-        el.waveformHoverTime.textContent = fmtTime(t, true);
-
-        if (state.isScrubbing) {
-          seekTo(t);
-        }
-      });
-
-      container.addEventListener("pointerup", (ev) => {
-        if (state.isScrubbing) {
-          state.isScrubbing = false;
-          if (container.hasPointerCapture(ev.pointerId)) {
-            container.releasePointerCapture(ev.pointerId);
-          }
-        }
-      });
-
-      container.addEventListener("pointerleave", () => {
-        if (!state.isScrubbing) {
-          el.waveformHoverLine.style.display = "none";
-          el.annHoverLine.style.display = "none";
-          el.waveformHoverTime.style.display = "none";
-        }
-      });
-    }
-
-    bindTimelineInteractions(el.waveformTrack);
-    bindTimelineInteractions(el.annotationsTimeline);
-
-    /* ---------- Audio & button events ---------- */
+    /* ---------- Audio & control events ---------- */
 
     el.audio.addEventListener("loadedmetadata", () => {
       updateTimeAxis();
-      renderTimeline();
+      renderAnnotationsInLanes();
       updatePlayhead();
     });
 
-    el.audio.addEventListener("play", () => {
-      el.playPauseLabel.textContent = "Pause";
-    });
-
-    el.audio.addEventListener("pause", () => {
-      el.playPauseLabel.textContent = "Play";
-      updatePlayhead();
-    });
-
-    el.audio.addEventListener("ended", () => {
-      el.playPauseLabel.textContent = "Play";
-      state.segmentStopAt = null;
-      updatePlayhead();
-    });
+    el.audio.addEventListener("play", () => { el.playPauseLabel.textContent = "Pause"; });
+    el.audio.addEventListener("pause", () => { el.playPauseLabel.textContent = "Play"; updatePlayhead(); });
+    el.audio.addEventListener("ended", () => { el.playPauseLabel.textContent = "Play"; state.segmentStopAt = null; updatePlayhead(); });
 
     function animationLoop() {
       if (!el.audio.paused) {
@@ -1962,12 +2625,18 @@
     el.prevTrackBtn.addEventListener("click", () => { el.prevTrackBtn.blur(); switchTrackByOffset(-1); });
     el.nextTrackBtn.addEventListener("click", () => { el.nextTrackBtn.blur(); switchTrackByOffset(1); });
 
+    el.audioSourceSwitcher.querySelectorAll(".seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => { btn.blur(); switchAudioSource(btn.dataset.source); });
+    });
+    el.extractStemsBtn.addEventListener("click", () => { el.extractStemsBtn.blur(); triggerStemExtraction(); });
+
+    el.laneSourceSelect.addEventListener("change", () => { el.laneSourceSelect.blur(); renderLaneViewOptions(); });
+    el.laneViewSelect.addEventListener("change", () => { el.laneViewSelect.blur(); });
+    el.addLaneBtn.addEventListener("click", () => { el.addLaneBtn.blur(); addSelectedLane(); });
+
     el.searchInput.addEventListener("input", applyTrackFilter);
     el.playlistFilter.addEventListener("change", applyTrackFilter);
-    el.trackNoteInput.addEventListener("input", () => {
-      state.trackNote = el.trackNoteInput.value;
-      scheduleSave();
-    });
+    el.trackNoteInput.addEventListener("input", () => { state.trackNote = el.trackNoteInput.value; scheduleSave(); });
     el.trackNoteInput.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter" || ev.key === "Escape") {
         ev.preventDefault();
@@ -1975,17 +2644,12 @@
         saveAnnotationsNow();
       }
     });
-    window.addEventListener("resize", drawWaveform);
-
-    /* ---------- Global keyboard shortcuts ---------- */
+    window.addEventListener("resize", drawAllCanvases);
 
     document.addEventListener("keydown", (ev) => {
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-
       if (isTypingTarget(ev.target)) {
-        if (ev.key === "Escape") {
-          ev.target.blur();
-        }
+        if (ev.key === "Escape") ev.target.blur();
         return;
       }
 
@@ -1998,6 +2662,9 @@
       } else if (ev.key === "ArrowRight") {
         ev.preventDefault();
         seekRelative(ev.shiftKey ? 1 : 5);
+      } else if (ev.key === "v" || ev.key === "V") {
+        ev.preventDefault();
+        cycleAudioSource();
       } else if (ev.key === "m" || ev.key === "M") {
         ev.preventDefault();
         markMoment();
@@ -2025,6 +2692,8 @@
     });
 
     renderTierBar();
+    renderLanePicker();
+    renderLanes();
     loadTracks();
   </script>
 </body>
