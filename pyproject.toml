@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "beat-this>=1.1.0",
     "demucs>=4.0.1",
     "pandas>=3.1.2",
     "rapidfuzz>=3.14.7",
@@ -25,6 +26,7 @@ mapping-favourite-music-tracks = "mapping_favourite_music_tracks:main"
 ingest-tracks = "mapping_favourite_music_tracks.ingest:main"
 annotate-tracks = "mapping_favourite_music_tracks.viewer:main"
 extract-stems = "mapping_favourite_music_tracks.audio_analysis:main"
+extract-beats = "mapping_favourite_music_tracks.audio_analysis:main_beats"
 
 [build-system]
 requires = ["uv_build>=0.11.26,<0.12.0"]

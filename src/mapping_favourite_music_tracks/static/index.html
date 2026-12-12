@@ -165,6 +165,7 @@
     .mini-badge.m { background: var(--moment-bg); color: var(--moment); }
     .mini-badge.s { background: var(--section-bg); color: var(--section); }
     .mini-badge.stems { background: rgba(232, 121, 249, 0.16); color: var(--vocals); }
+    .mini-badge.bpm { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
     .mini-badge.tier-S { background: #ff4d6d; color: #ffffff; }
     .mini-badge.tier-A { background: #fb923c; color: #111827; }
     .mini-badge.tier-B { background: #facc15; color: #111827; }
@@ -505,6 +506,50 @@
     .seg-btn.active[data-source="full"] { background: var(--accent); color: #08111f; }
     .seg-btn.active[data-source="vocals"] { background: var(--vocals); color: #1f0826; }
     .seg-btn.active[data-source="instrumental"] { background: var(--inst); color: #052624; }
+    .seg-btn.active[data-zoom] { background: var(--accent); color: #08111f; }
+
+    .beat-toggle-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+
+    .beat-toggle-btn:hover { color: var(--text); border-color: #3a4761; background: var(--surface-hover); }
+    .beat-toggle-btn.active {
+      background: rgba(245, 158, 11, 0.2);
+      border-color: rgba(245, 158, 11, 0.65);
+      color: #fde047;
+    }
+
+    .beat-pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--border);
+      display: inline-block;
+      transition: transform 0.05s, background 0.05s, box-shadow 0.05s;
+    }
+
+    .beat-pulse-dot.on-beat {
+      background: #f59e0b;
+      transform: scale(1.25);
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
+    }
+
+    .beat-pulse-dot.on-downbeat {
+      background: #fde047;
+      transform: scale(1.45);
+      box-shadow: 0 0 10px rgba(253, 224, 71, 0.95);
+    }
 
     .extract-status {
       font-size: 12px;
@@ -644,6 +689,7 @@
     }
 
     .lane-body.kind-waveform { height: 80px; }
+    .lane-body.kind-beats { height: 64px; }
     .lane-body.kind-pitch { height: 112px; }
     .lane-body.kind-annotations { height: 54px; }
 
@@ -1057,7 +1103,13 @@
             </div>
 
             <div class="add-lane-group">
-              <span class="bar-label">Add Lane</span>
+              <span class="bar-label">Zoom</span>
+              <div class="segmented" id="zoomSwitcher" title="Synchronized timeline zoom across all lanes (press Z to cycle)">
+                <button class="seg-btn active" data-zoom="full">Full</button>
+                <button class="seg-btn" data-zoom="30">30s</button>
+                <button class="seg-btn" data-zoom="15">15s</button>
+              </div>
+              <span class="bar-label" style="margin-left:6px;">Add Lane</span>
               <select id="laneSourceSelect" class="lane-select" title="Choose audio source"></select>
               <select id="laneViewSelect" class="lane-select" title="Choose view for source"></select>
               <button class="btn" id="addLaneBtn" style="padding:5px 10px; font-size:12px;">+ Add</button>
@@ -1083,6 +1135,8 @@
             <span><kbd>Space</kbd> Play/Pause</span>
             <span><kbd>←</kbd> / <kbd>→</kbd> ±5s (<kbd>Shift</kbd> ±1s)</span>
             <span><kbd>V</kbd> Cycle Full / Vocals / Instrumental</span>
+            <span><kbd>B</kbd> Toggle Beat Click</span>
+            <span><kbd>Z</kbd> Cycle Zoom</span>
             <span><kbd>M</kbd> Mark moment</span>
             <span><kbd>S</kbd> Start / End section</span>
             <span><kbd>A</kbd> Annotate latest</span>
@@ -1139,6 +1193,17 @@
         playedColor: "#60a5fa",
         unplayedColor: "#334155",
       },
+      "full:beats": {
+        id: "full:beats",
+        source: "full",
+        view: "beats",
+        viewLabel: "Beats (Neural)",
+        title: "Full Track · Beats (Neural)",
+        kind: "beats",
+        requiresStems: false,
+        requiresBeats: true,
+        dotColor: "#f59e0b",
+      },
       "vocals:loudness": {
         id: "vocals:loudness",
         source: "vocals",
@@ -1185,8 +1250,8 @@
       },
     };
 
-    const DEFAULT_LANES = ["full:loudness", "vocals:pitch", "annotations:marks"];
-    const STORAGE_KEY_LANES = "mfmt_lanes_v2";
+    const DEFAULT_LANES = ["full:loudness", "full:beats", "vocals:pitch", "annotations:marks"];
+    const STORAGE_KEY_LANES = "mfmt_lanes_v3";
 
     function loadSavedLanes() {
       try {
@@ -1217,9 +1282,15 @@
       audioSource: "full", // "full" | "vocals" | "instrumental"
       featuresStatus: "missing", // "ready" | "processing" | "missing" | "error"
       featuresMessage: "",
+      beatsStatus: "missing", // "ready" | "processing" | "missing" | "error"
+      beatsMessage: "",
       features: null,
       fallbackFullPeaks: null,
       lanes: loadSavedLanes(),
+      beatGridOverlay: true,
+      beatClickEnabled: false,
+      lastClickTime: -1,
+      zoomMode: "full", // "full" | "30" | "15"
       items: [], // sorted latest -> oldest
       trackTier: null,
       trackNote: "",
@@ -1260,6 +1331,7 @@
       audioSourceSwitcher: document.getElementById("audioSourceSwitcher"),
       extractStemsBtn: document.getElementById("extractStemsBtn"),
       extractStatus: document.getElementById("extractStatus"),
+      zoomSwitcher: document.getElementById("zoomSwitcher"),
       laneSourceSelect: document.getElementById("laneSourceSelect"),
       laneViewSelect: document.getElementById("laneViewSelect"),
       addLaneBtn: document.getElementById("addLaneBtn"),
@@ -1309,6 +1381,153 @@
       if (state.features && state.features.duration_s) return Number(state.features.duration_s);
       const track = state.tracks.find((t) => t.id === state.currentTrackId);
       return track && track.duration_s ? Number(track.duration_s) : 0;
+    }
+
+    function getVisibleWindow() {
+      const dur = getDuration();
+      if (dur <= 0) return { start: 0, end: 0, span: 0 };
+      if (state.zoomMode === "full") return { start: 0, end: dur, span: dur };
+      const winLen = Math.min(dur, Number(state.zoomMode) || 30);
+      if (winLen >= dur) return { start: 0, end: dur, span: dur };
+      const cur = el.audio.currentTime || 0;
+      let start = cur - winLen * 0.30;
+      if (start < 0) start = 0;
+      if (start + winLen > dur) start = dur - winLen;
+      return { start, end: start + winLen, span: winLen };
+    }
+
+    function setZoomMode(mode) {
+      if (state.zoomMode === mode) return;
+      state.zoomMode = mode;
+      el.zoomSwitcher.querySelectorAll(".seg-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.zoom === mode);
+      });
+      renderAnnotationsInLanes();
+      updateTimeAxis();
+      updatePlayhead();
+      showToast(mode === "full" ? "Timeline zoom: Full track" : `Timeline zoom: ${mode}s window`);
+    }
+
+    function cycleZoomMode() {
+      const order = ["full", "30", "15"];
+      const next = order[(order.indexOf(state.zoomMode) + 1) % order.length];
+      setZoomMode(next);
+    }
+
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new Ctx();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playBeatClickSound(isDownbeat) {
+      try {
+        const ctx = ensureAudioContext();
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = isDownbeat ? "triangle" : "sine";
+        osc.frequency.setValueAtTime(isDownbeat ? 1120 : 740, now);
+        osc.frequency.exponentialRampToValueAtTime(isDownbeat ? 560 : 370, now + 0.025);
+        gain.gain.setValueAtTime(isDownbeat ? 0.22 : 0.13, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.035);
+      } catch {}
+    }
+
+    function getBeatInfoAtTime(sec) {
+      const b = state.features && state.features.beats;
+      if (!b || !Array.isArray(b.beat_times) || b.beat_times.length === 0) return null;
+      const beats = b.beat_times;
+      const dbs = Array.isArray(b.downbeat_times) ? b.downbeat_times : [];
+      // Binary search for nearest beat
+      let lo = 0, hi = beats.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (beats[mid] < sec) lo = mid + 1;
+        else hi = mid;
+      }
+      let idx = lo;
+      if (idx > 0 && Math.abs(beats[idx - 1] - sec) < Math.abs(beats[idx] - sec)) {
+        idx = idx - 1;
+      }
+      const nearestTime = beats[idx];
+      const deltaMs = Math.round((sec - nearestTime) * 1000);
+      // Determine current beat index <= sec for bar/beat readout
+      let curIdx = idx;
+      if (beats[curIdx] > sec && curIdx > 0) curIdx -= 1;
+      const curTime = beats[curIdx];
+      // Find bar number (number of downbeats <= curTime + 0.02)
+      let barNum = 0;
+      let lastDbTime = -1;
+      for (let i = 0; i < dbs.length; i++) {
+        if (dbs[i] <= curTime + 0.02) {
+          barNum = i + 1;
+          lastDbTime = dbs[i];
+        } else {
+          break;
+        }
+      }
+      let beatInBar = 1;
+      if (lastDbTime >= 0) {
+        let cnt = 0;
+        for (let i = curIdx; i >= 0; i--) {
+          if (beats[i] < lastDbTime - 0.02) break;
+          cnt++;
+        }
+        beatInBar = Math.max(1, cnt);
+      }
+      let localBpm = b.bpm;
+      if (curIdx > 0) {
+        const ibi = beats[curIdx] - beats[curIdx - 1];
+        if (ibi >= 0.2 && ibi <= 2.0) localBpm = Math.round((60 / ibi) * 10) / 10;
+      }
+      const isDownbeat = dbs.some((d) => Math.abs(d - nearestTime) <= 0.025);
+      return {
+        idx,
+        nearestTime,
+        deltaMs,
+        isDownbeat,
+        barNum,
+        beatInBar,
+        localBpm,
+        confidence: b.beat_confidence ? b.beat_confidence[idx] : null,
+      };
+    }
+
+    function maybeTriggerBeatClick(curTime) {
+      if (!state.beatClickEnabled || el.audio.paused) {
+        state.lastClickTime = curTime;
+        return;
+      }
+      const b = state.features && state.features.beats;
+      if (!b || !Array.isArray(b.beat_times) || b.beat_times.length === 0) return;
+      const prev = state.lastClickTime;
+      state.lastClickTime = curTime;
+      if (prev < 0 || curTime <= prev || curTime - prev > 0.25) return;
+
+      const beats = b.beat_times;
+      const dbs = Array.isArray(b.downbeat_times) ? b.downbeat_times : [];
+      // Find any beat crossed in (prev, curTime]
+      let lo = 0, hi = beats.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (beats[mid] <= prev) lo = mid + 1;
+        else hi = mid;
+      }
+      if (lo < beats.length && beats[lo] <= curTime) {
+        const bt = beats[lo];
+        const isDb = dbs.some((d) => Math.abs(d - bt) <= 0.025);
+        playBeatClickSound(isDb);
+      }
     }
 
     function makeId() {
@@ -1413,6 +1632,7 @@
           <div class="track-item-meta">
             <span class="track-item-artist">${escapeHtml(track.artist_names || "")}</span>
             <span class="track-item-badges">
+              ${track.bpm ? `<span class="mini-badge bpm" title="Neural BPM (${track.bpm})">${Math.round(track.bpm)}</span>` : ""}
               ${track.has_stems ? `<span class="mini-badge stems" title="Vocals & neural pitch ready">✦</span>` : ""}
               ${track.tier ? `<span class="mini-badge tier-${escapeHtml(track.tier)}" title="${escapeHtml(track.tier)} Tier: ${escapeHtml(TIER_INFO[track.tier]?.full || "")}">${escapeHtml(track.tier)}</span>` : ""}
               ${track.section_count ? `<span class="mini-badge s" title="Sections">${track.section_count}S</span>` : ""}
@@ -1531,23 +1751,71 @@
 
       state.featuresStatus = data.status || "missing";
       state.featuresMessage = data.message || "";
+      const hasBeatsInPayload = Boolean(
+        data.features && data.features.beats && Array.isArray(data.features.beats.beat_times)
+      );
+      state.beatsStatus = data.beats_status || ((data.has_beats || hasBeatsInPayload) ? "ready" : "missing");
+      state.beatsMessage = data.beats_message || "";
       state.features = data.features || null;
 
-      if (state.featuresStatus === "ready") {
-        const t = state.tracks.find((x) => x.id === trackId);
-        if (t && !t.has_stems) {
+      const t = state.tracks.find((x) => x.id === trackId);
+      let trackMetaChanged = false;
+      if (t) {
+        if (state.featuresStatus === "ready" && !t.has_stems) {
           t.has_stems = true;
-          renderTrackList();
+          trackMetaChanged = true;
+        }
+        if (state.beatsStatus === "ready" && state.features && state.features.beats) {
+          if (!t.has_beats || t.bpm !== state.features.beats.bpm) {
+            t.has_beats = true;
+            t.bpm = state.features.beats.bpm;
+            trackMetaChanged = true;
+          }
         }
       }
+      if (trackMetaChanged) renderTrackList();
 
       updateAudioSourceUI();
       renderLanes();
       updateTimeAxis();
       updatePlayhead();
 
-      if (state.featuresStatus === "processing") {
+      if (state.featuresStatus === "processing" || state.beatsStatus === "processing") {
         state.pollTimer = setTimeout(() => fetchTrackFeatures(trackId), 1500);
+      }
+    }
+
+    async function triggerBeatExtraction() {
+      if (!state.currentTrackId) return;
+      const trackId = state.currentTrackId;
+      state.beatsStatus = "processing";
+      state.beatsMessage = "Starting Beat This! neural beat tracker...";
+      renderLanes();
+
+      try {
+        const resp = await fetch(`/api/extract-beats/${encodeURIComponent(trackId)}`, { method: "POST" });
+        const data = await resp.json().catch(() => ({}));
+        if (state.currentTrackId !== trackId) return;
+        if (!resp.ok) {
+          state.beatsStatus = "error";
+          state.beatsMessage = resp.status === 404
+            ? "Restart 'uv run annotate-tracks' to load the updated server"
+            : (data.error || `HTTP ${resp.status}`);
+          renderLanes();
+          return;
+        }
+        state.beatsStatus = data.beats_status || "processing";
+        state.beatsMessage = data.beats_message || "Tracking beats...";
+        renderLanes();
+        if (state.beatsStatus === "ready") {
+          fetchTrackFeatures(trackId);
+        } else {
+          state.pollTimer = setTimeout(() => fetchTrackFeatures(trackId), 1200);
+        }
+      } catch (err) {
+        state.beatsStatus = "error";
+        state.beatsMessage = String(err);
+        renderLanes();
       }
     }
 
@@ -1702,8 +1970,11 @@
       state.audioSource = "full";
       state.featuresStatus = "missing";
       state.featuresMessage = "";
+      state.beatsStatus = "missing";
+      state.beatsMessage = "";
       state.features = null;
       state.fallbackFullPeaks = null;
+      state.lastClickTime = -1;
       state.activeSectionStart = null;
       state.segmentStopAt = null;
       state.highlightedId = null;
@@ -1824,6 +2095,8 @@
       el.lanesContainer.innerHTML = "";
       const stemsReady = state.featuresStatus === "ready" && state.features;
       const processing = state.featuresStatus === "processing";
+      const beatsReady = state.beatsStatus === "ready" && state.features && state.features.beats;
+      const beatsProcessing = state.beatsStatus === "processing";
 
       state.lanes.forEach((laneId, index) => {
         const def = LANE_CATALOG[laneId];
@@ -1866,11 +2139,43 @@
           <span class="drag-handle" title="Drag to reorder">⋮⋮</span>
           <span class="lane-dot" style="background:${def.dotColor}"></span>
           <span class="lane-title">${escapeHtml(def.title)}</span>
+          ${def.kind === "beats" ? `<span class="beat-pulse-dot" data-beat-pulse="true" title="Live beat pulse"></span>` : ""}
           <span class="lane-meta" data-meta-for="${laneId}"></span>
         `;
 
         const actions = document.createElement("div");
         actions.className = "lane-header-actions";
+
+        if (def.kind === "beats") {
+          const gridBtn = document.createElement("button");
+          gridBtn.type = "button";
+          gridBtn.className = `beat-toggle-btn ${state.beatGridOverlay ? "active" : ""}`;
+          gridBtn.textContent = "Grid";
+          gridBtn.title = "Overlay neural beat & downbeat lines on Loudness and Pitch lanes";
+          gridBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            gridBtn.blur();
+            state.beatGridOverlay = !state.beatGridOverlay;
+            gridBtn.classList.toggle("active", state.beatGridOverlay);
+            drawAllCanvases();
+            showToast(state.beatGridOverlay ? "Beat grid overlay: ON" : "Beat grid overlay: OFF");
+          });
+
+          const clickBtn = document.createElement("button");
+          clickBtn.type = "button";
+          clickBtn.className = `beat-toggle-btn ${state.beatClickEnabled ? "active" : ""}`;
+          clickBtn.dataset.beatClickBtn = "true";
+          clickBtn.textContent = state.beatClickEnabled ? "Click: ON" : "Click (B)";
+          clickBtn.title = "Play audible metronome click on predicted beats during playback (shortcut: B)";
+          clickBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            clickBtn.blur();
+            toggleBeatClick();
+          });
+
+          actions.appendChild(gridBtn);
+          actions.appendChild(clickBtn);
+        }
 
         const upBtn = document.createElement("button");
         upBtn.className = "lane-icon-btn";
@@ -1904,7 +2209,7 @@
         body.className = `lane-body kind-${def.kind}`;
         body.dataset.laneId = laneId;
 
-        if (def.kind === "waveform" || def.kind === "pitch") {
+        if (def.kind === "waveform" || def.kind === "pitch" || def.kind === "beats") {
           const canvas = document.createElement("canvas");
           canvas.className = "lane-canvas";
           canvas.dataset.canvasFor = laneId;
@@ -1926,6 +2231,29 @@
                 triggerStemExtraction();
               });
               ov.appendChild(exBtn);
+            }
+            body.appendChild(ov);
+          } else if (def.requiresBeats && !beatsReady) {
+            const ov = document.createElement("div");
+            ov.className = "lane-overlay-empty";
+            if (beatsProcessing) {
+              ov.innerHTML = `<span>${escapeHtml(state.beatsMessage || "Tracking beats with Beat This!...")}</span>`;
+            } else {
+              const msg = state.beatsStatus === "error"
+                ? `Beat tracking error: ${state.beatsMessage}`
+                : "Neural beats not extracted for this track yet.";
+              ov.innerHTML = `<span>${escapeHtml(msg)}</span>`;
+              const btBtn = document.createElement("button");
+              btBtn.className = "btn btn-moment";
+              btBtn.style.padding = "5px 10px";
+              btBtn.style.fontSize = "12px";
+              btBtn.textContent = "Track Beats (Neural)";
+              btBtn.addEventListener("click", (ev) => {
+                ev.stopPropagation();
+                btBtn.blur();
+                triggerBeatExtraction();
+              });
+              ov.appendChild(btBtn);
             }
             body.appendChild(ov);
           }
@@ -1999,6 +2327,40 @@
           pitchMeta.textContent = "htdemucs + torchcrepe";
         }
       }
+
+      const beatsMeta = el.lanesContainer.querySelector('[data-meta-for="full:beats"]');
+      const pulseDot = el.lanesContainer.querySelector('[data-beat-pulse="true"]');
+      if (beatsMeta) {
+        const b = state.features && state.features.beats;
+        if (b && Array.isArray(b.beat_times) && b.beat_times.length > 0) {
+          const cur = el.audio.currentTime || 0;
+          const info = getBeatInfoAtTime(cur);
+          const barInfo = info && info.barNum > 0 ? `Bar ${info.barNum}:${info.beatInBar} · ` : "";
+          const meter = b.beats_per_bar ? `${b.beats_per_bar}/4` : "";
+          const bpmText = b.bpm ? `${b.bpm} BPM` : "";
+          beatsMeta.textContent = `${barInfo}${bpmText}${meter ? ` · ${meter}` : ""} · ${b.beat_count} beats (${b.method})`;
+          if (pulseDot && info) {
+            const nearBeat = Math.abs(info.deltaMs) <= 75 && !el.audio.paused;
+            pulseDot.classList.toggle("on-downbeat", nearBeat && info.isDownbeat);
+            pulseDot.classList.toggle("on-beat", nearBeat && !info.isDownbeat);
+          }
+        } else {
+          beatsMeta.textContent = "Beat This! (neural)";
+          if (pulseDot) {
+            pulseDot.classList.remove("on-beat", "on-downbeat");
+          }
+        }
+      }
+    }
+
+    function toggleBeatClick() {
+      state.beatClickEnabled = !state.beatClickEnabled;
+      if (state.beatClickEnabled) ensureAudioContext();
+      el.lanesContainer.querySelectorAll('[data-beat-click-btn="true"]').forEach((btn) => {
+        btn.classList.toggle("active", state.beatClickEnabled);
+        btn.textContent = state.beatClickEnabled ? "Click: ON" : "Click (B)";
+      });
+      showToast(state.beatClickEnabled ? "Beat click metronome: ON" : "Beat click metronome: OFF");
     }
 
     function drawAllCanvases() {
@@ -2011,16 +2373,19 @@
           drawWaveformCanvas(canvas, def);
         } else if (def.kind === "pitch") {
           drawPitchCanvas(canvas);
+        } else if (def.kind === "beats") {
+          drawBeatsCanvas(canvas);
         }
       });
     }
 
-    function drawSectionShading(ctx, w, h, dur) {
-      if (dur <= 0) return;
+    function drawSectionShading(ctx, w, h, win) {
+      if (win.span <= 0) return;
       state.items.forEach((item) => {
         if (item.type !== "section") return;
-        const x1 = (item.start / dur) * w;
-        const x2 = (item.end / dur) * w;
+        if (item.end < win.start || item.start > win.end) return;
+        const x1 = Math.max(0, ((item.start - win.start) / win.span) * w);
+        const x2 = Math.min(w, ((item.end - win.start) / win.span) * w);
         ctx.fillStyle = "rgba(52, 211, 153, 0.11)";
         ctx.fillRect(x1, 0, Math.max(2, x2 - x1), h);
       });
@@ -2028,9 +2393,146 @@
         const cur = el.audio.currentTime || 0;
         const s1 = Math.min(state.activeSectionStart, cur);
         const s2 = Math.max(state.activeSectionStart, cur);
-        ctx.fillStyle = "rgba(244, 63, 94, 0.18)";
-        ctx.fillRect((s1 / dur) * w, 0, Math.max(2, ((s2 - s1) / dur) * w), h);
+        if (s2 >= win.start && s1 <= win.end) {
+          const x1 = Math.max(0, ((s1 - win.start) / win.span) * w);
+          const x2 = Math.min(w, ((s2 - win.start) / win.span) * w);
+          ctx.fillStyle = "rgba(244, 63, 94, 0.18)";
+          ctx.fillRect(x1, 0, Math.max(2, x2 - x1), h);
+        }
       }
+    }
+
+    function drawBeatGridOverlay(ctx, w, h, win) {
+      if (!state.beatGridOverlay || win.span <= 0) return;
+      const b = state.features && state.features.beats;
+      if (!b || !Array.isArray(b.beat_times) || b.beat_times.length === 0) return;
+
+      const dbs = new Set((b.downbeat_times || []).map((d) => Math.round(d * 50)));
+      const beats = b.beat_times;
+      // Avoid clutter if zoomed way out (>200 beats visible -> draw downbeats + subtle beats)
+      let visibleCount = 0;
+      for (let i = 0; i < beats.length; i++) {
+        if (beats[i] >= win.start && beats[i] <= win.end) visibleCount++;
+      }
+      const drawRegularBeats = visibleCount <= 160;
+
+      for (let i = 0; i < beats.length; i++) {
+        const t = beats[i];
+        if (t < win.start || t > win.end) continue;
+        const isDb = dbs.has(Math.round(t * 50)) || (b.downbeat_times || []).some((d) => Math.abs(d - t) <= 0.025);
+        if (!isDb && !drawRegularBeats) continue;
+        const x = ((t - win.start) / win.span) * w;
+        ctx.strokeStyle = isDb ? "rgba(253, 224, 71, 0.28)" : "rgba(245, 158, 11, 0.12)";
+        ctx.lineWidth = isDb ? 1.2 : 1;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+    }
+
+    function drawBeatsCanvas(canvas) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+
+      const w = rect.width;
+      const h = rect.height;
+      const win = getVisibleWindow();
+      const curTime = el.audio.currentTime || 0;
+
+      ctx.clearRect(0, 0, w, h);
+      drawSectionShading(ctx, w, h, win);
+
+      const b = state.features && state.features.beats;
+      if (!b || !Array.isArray(b.beat_times) || b.beat_times.length === 0 || win.span <= 0) return;
+
+      const beats = b.beat_times;
+      const dbs = b.downbeat_times || [];
+      const confs = b.beat_confidence || [];
+
+      // Baseline
+      ctx.strokeStyle = "rgba(255,255,255,0.08)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, h - 10);
+      ctx.lineTo(w, h - 10);
+      ctx.stroke();
+
+      // Map downbeats to bar numbers (1-indexed)
+      const dbList = dbs.map((t, idx) => ({ t, bar: idx + 1 }));
+      const findDownbeatBar = (t) => {
+        for (let i = 0; i < dbList.length; i++) {
+          if (Math.abs(dbList[i].t - t) <= 0.025) return dbList[i].bar;
+        }
+        return null;
+      };
+
+      // Estimate pixels per bar to decide bar label stride
+      let visibleBars = 0;
+      for (let i = 0; i < dbList.length; i++) {
+        if (dbList[i].t >= win.start && dbList[i].t <= win.end) visibleBars++;
+      }
+      const pxPerBar = visibleBars > 0 ? w / visibleBars : w;
+      const labelEvery = pxPerBar >= 34 ? 1 : pxPerBar >= 17 ? 2 : pxPerBar >= 9 ? 4 : 8;
+
+      ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+
+      for (let i = 0; i < beats.length; i++) {
+        const t = beats[i];
+        if (t < win.start || t > win.end) continue;
+        const x = ((t - win.start) / win.span) * w;
+        const barNum = findDownbeatBar(t);
+        const isDb = barNum !== null;
+        const conf = confs[i] !== undefined ? confs[i] : 0.85;
+        const played = t <= curTime;
+        const isCurrent = Math.abs(t - curTime) <= 0.065;
+
+        const baseBottom = h - 10;
+        const maxTop = isDb ? 16 : 26;
+        const tickTop = isDb ? maxTop : baseBottom - Math.max(12, (baseBottom - maxTop) * (0.45 + 0.55 * conf));
+
+        ctx.strokeStyle = isCurrent
+          ? "#ffffff"
+          : isDb
+            ? (played ? "#fde047" : "rgba(253, 224, 71, 0.65)")
+            : (played ? "#f59e0b" : "rgba(245, 158, 11, 0.36)");
+        ctx.lineWidth = isCurrent ? 2.6 : isDb ? 2.0 : 1.25;
+        ctx.beginPath();
+        ctx.moveTo(x, baseBottom);
+        ctx.lineTo(x, tickTop);
+        ctx.stroke();
+
+        // Small cap dot on downbeats (and glowing ring on active beat)
+        if (isDb) {
+          ctx.fillStyle = isCurrent ? "#ffffff" : (played ? "#fde047" : "rgba(253, 224, 71, 0.78)");
+          ctx.beginPath();
+          ctx.arc(x, tickTop, isCurrent ? 3.5 : 2.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (barNum === 1 || barNum % labelEvery === 0) {
+            ctx.fillStyle = played ? "rgba(253, 224, 71, 0.9)" : "rgba(148, 163, 184, 0.75)";
+            ctx.fillText(String(barNum), Math.max(10, Math.min(w - 10, x)), 3);
+          }
+        } else if (isCurrent) {
+          ctx.fillStyle = "#fde047";
+          ctx.beginPath();
+          ctx.arc(x, tickTop, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Legend hint on bottom-left
+      ctx.textAlign = "left";
+      ctx.textBaseline = "bottom";
+      ctx.fillStyle = "rgba(148, 163, 184, 0.65)";
+      ctx.fillText("tall = downbeat (1) · short = beat", 6, h - 1);
     }
 
     function drawWaveformCanvas(canvas, def) {
@@ -2046,10 +2548,12 @@
       const h = rect.height;
       const mid = h / 2;
       const dur = getDuration();
-      const progress = dur > 0 ? Math.max(0, Math.min(1, (el.audio.currentTime || 0) / dur)) : 0;
+      const win = getVisibleWindow();
+      const curTime = el.audio.currentTime || 0;
 
       ctx.clearRect(0, 0, w, h);
-      drawSectionShading(ctx, w, h, dur);
+      drawSectionShading(ctx, w, h, win);
+      drawBeatGridOverlay(ctx, w, h, win);
 
       let peaks = null;
       if (state.features && state.features.loudness && state.features.loudness[def.source]) {
@@ -2058,19 +2562,24 @@
         peaks = state.fallbackFullPeaks;
       }
 
-      if (peaks && peaks.length > 0) {
+      if (peaks && peaks.length > 0 && dur > 0 && win.span > 0) {
         const bars = peaks.length;
-        const barStep = w / bars;
-        const barWidth = Math.max(1.2, barStep * 0.72);
-        for (let i = 0; i < bars; i++) {
+        const binDur = dur / bars;
+        const startIdx = Math.max(0, Math.floor(win.start / binDur));
+        const endIdx = Math.min(bars - 1, Math.ceil(win.end / binDur));
+        const pxPerBin = (binDur / win.span) * w;
+        const barWidth = Math.max(1.2, pxPerBin * 0.72);
+
+        for (let i = startIdx; i <= endIdx; i++) {
+          const binCenter = (i + 0.5) * binDur;
+          const xCenter = ((binCenter - win.start) / win.span) * w;
           const amp = Math.max(0.05, peaks[i]);
           const barH = amp * (h * 0.82);
-          const x = i * barStep + (barStep - barWidth) / 2;
-          const barFrac = (i + 0.5) / bars;
-          ctx.fillStyle = barFrac <= progress ? def.playedColor : def.unplayedColor;
-          ctx.fillRect(x, mid - barH / 2, barWidth, barH);
+          ctx.fillStyle = binCenter <= curTime ? def.playedColor : def.unplayedColor;
+          ctx.fillRect(xCenter - barWidth / 2, mid - barH / 2, barWidth, barH);
         }
       } else if (!def.requiresStems) {
+        const progress = win.span > 0 ? Math.max(0, Math.min(1, (curTime - win.start) / win.span)) : 0;
         ctx.fillStyle = "#1e293b";
         ctx.fillRect(0, mid - 5, w, 10);
         ctx.fillStyle = def.playedColor;
@@ -2092,13 +2601,15 @@
       const padY = 10;
       const plotH = h - padY * 2;
       const dur = getDuration();
+      const win = getVisibleWindow();
       const curTime = el.audio.currentTime || 0;
 
       ctx.clearRect(0, 0, w, h);
-      drawSectionShading(ctx, w, h, dur);
+      drawSectionShading(ctx, w, h, win);
+      drawBeatGridOverlay(ctx, w, h, win);
 
       const vp = state.features && state.features.vocal_pitch;
-      if (!vp || !Array.isArray(vp.midi) || vp.midi.length === 0 || dur <= 0) return;
+      if (!vp || !Array.isArray(vp.midi) || vp.midi.length === 0 || dur <= 0 || win.span <= 0) return;
 
       const midiMin = Number(vp.midi_min ?? 48);
       const midiMax = Number(vp.midi_max ?? 84);
@@ -2125,11 +2636,13 @@
         ctx.fillText(midiToNoteName(m), 6, Math.max(8, Math.min(h - 8, y)));
       }
 
-      // Draw continuous line segments for voiced frames
+      // Draw continuous line segments for voiced frames within visible window
       const hop = vp.hop_s || 0.025;
       const midiArr = vp.midi;
       const totalFrames = midiArr.length;
-      const playX = Math.max(0, Math.min(w, (curTime / dur) * w));
+      const startFrame = Math.max(0, Math.floor(win.start / hop) - 1);
+      const endFrame = Math.min(totalFrames - 1, Math.ceil(win.end / hop) + 1);
+      const playX = Math.max(0, Math.min(w, ((curTime - win.start) / win.span) * w));
 
       function strokePitchPass(clipLeft, clipRight, strokeStyle, lineWidth) {
         ctx.save();
@@ -2145,7 +2658,7 @@
 
         let inSeg = false;
         let prevMidi = null;
-        for (let i = 0; i < totalFrames; i++) {
+        for (let i = startFrame; i <= endFrame; i++) {
           const m = midiArr[i];
           if (m === null || m === undefined) {
             inSeg = false;
@@ -2153,9 +2666,8 @@
             continue;
           }
           const t = i * hop;
-          const x = (t / dur) * w;
+          const x = ((t - win.start) / win.span) * w;
           const y = yForMidi(Math.max(midiMin, Math.min(midiMax, m)));
-          // Break line on huge instantaneous unmusical discontinuity (>14 semitones in 1 frame)
           if (!inSeg || (prevMidi !== null && Math.abs(m - prevMidi) > 14)) {
             ctx.moveTo(x, y);
             inSeg = true;
@@ -2168,13 +2680,12 @@
         ctx.restore();
       }
 
-      // Unplayed portion (right of playhead) + Played portion (brighter pink left of playhead)
       strokePitchPass(playX, w, "#c084fc", 2.0);
       strokePitchPass(0, playX, "#fb7185", 2.5);
 
       // Highlight dot at current playhead vocal pitch
       const curSample = getPitchSampleAtTime(curTime);
-      if (curSample) {
+      if (curSample && curTime >= win.start && curTime <= win.end) {
         const cy = yForMidi(Math.max(midiMin, Math.min(midiMax, curSample.midi)));
         ctx.fillStyle = "#fde047";
         ctx.beginPath();
@@ -2193,15 +2704,18 @@
 
       secLane.innerHTML = "";
       momLane.innerHTML = "";
-      const dur = getDuration();
-      if (dur <= 0) return;
+      const win = getVisibleWindow();
+      if (win.span <= 0) return;
 
       state.items.forEach((item) => {
         if (item.type === "section") {
+          if (item.end < win.start || item.start > win.end) return;
           const div = document.createElement("div");
           div.className = `tl-section ${item.id === state.highlightedId ? "highlighted" : ""}`;
-          const leftPct = Math.max(0, Math.min(100, (item.start / dur) * 100));
-          const widthPct = Math.max(0.4, Math.min(100 - leftPct, ((item.end - item.start) / dur) * 100));
+          const s = Math.max(win.start, item.start);
+          const e = Math.min(win.end, item.end);
+          const leftPct = Math.max(0, Math.min(100, ((s - win.start) / win.span) * 100));
+          const widthPct = Math.max(0.4, Math.min(100 - leftPct, ((e - s) / win.span) * 100));
           div.style.left = `${leftPct}%`;
           div.style.width = `${widthPct}%`;
           div.title = `Section ${fmtTime(item.start)} → ${fmtTime(item.end)}${item.note ? `\n${item.note}` : ""}`;
@@ -2212,9 +2726,10 @@
           });
           secLane.appendChild(div);
         } else if (item.type === "moment") {
+          if (item.time < win.start || item.time > win.end) return;
           const div = document.createElement("div");
           div.className = `tl-moment ${item.id === state.highlightedId ? "highlighted" : ""}`;
-          const leftPct = Math.max(0, Math.min(100, (item.time / dur) * 100));
+          const leftPct = Math.max(0, Math.min(100, ((item.time - win.start) / win.span) * 100));
           div.style.left = `${leftPct}%`;
           div.title = `Moment @ ${fmtTime(item.time)}${item.note ? `\n${item.note}` : ""}`;
           div.addEventListener("click", (ev) => {
@@ -2234,8 +2749,15 @@
       const secLane = el.lanesContainer.querySelector('[data-sections-lane="true"]');
       if (!secLane) return;
       let liveEl = secLane.querySelector(".tl-section.live");
-      const dur = getDuration();
-      if (state.activeSectionStart === null || dur <= 0) {
+      const win = getVisibleWindow();
+      if (state.activeSectionStart === null || win.span <= 0) {
+        if (liveEl) liveEl.remove();
+        return;
+      }
+      const cur = el.audio.currentTime || 0;
+      const s = Math.min(state.activeSectionStart, cur);
+      const e = Math.max(state.activeSectionStart, cur);
+      if (e < win.start || s > win.end) {
         if (liveEl) liveEl.remove();
         return;
       }
@@ -2244,17 +2766,16 @@
         liveEl.className = "tl-section live";
         secLane.appendChild(liveEl);
       }
-      const cur = el.audio.currentTime || 0;
-      const s = Math.min(state.activeSectionStart, cur);
-      const e = Math.max(state.activeSectionStart, cur);
-      liveEl.style.left = `${(s / dur) * 100}%`;
-      liveEl.style.width = `${Math.max(0.3, ((e - s) / dur) * 100)}%`;
+      const cs = Math.max(win.start, s);
+      const ce = Math.min(win.end, e);
+      liveEl.style.left = `${((cs - win.start) / win.span) * 100}%`;
+      liveEl.style.width = `${Math.max(0.3, ((ce - cs) / win.span) * 100)}%`;
     }
 
     function updateTimeAxis() {
-      const dur = getDuration();
+      const win = getVisibleWindow();
       const spans = el.timeAxis.querySelectorAll("span");
-      if (dur <= 0) {
+      if (win.span <= 0) {
         spans[0].textContent = "0:00";
         spans[1].textContent = "";
         spans[2].textContent = "";
@@ -2262,17 +2783,21 @@
         spans[4].textContent = "0:00";
         return;
       }
-      spans[0].textContent = "0:00";
-      spans[1].textContent = fmtTime(dur * 0.25, false);
-      spans[2].textContent = fmtTime(dur * 0.5, false);
-      spans[3].textContent = fmtTime(dur * 0.75, false);
-      spans[4].textContent = fmtTime(dur, false);
+      const showTenths = state.zoomMode !== "full";
+      spans[0].textContent = fmtTime(win.start, showTenths);
+      spans[1].textContent = fmtTime(win.start + win.span * 0.25, showTenths);
+      spans[2].textContent = fmtTime(win.start + win.span * 0.5, showTenths);
+      spans[3].textContent = fmtTime(win.start + win.span * 0.75, showTenths);
+      spans[4].textContent = fmtTime(win.end, showTenths);
     }
 
     function updatePlayhead() {
       const cur = el.audio.currentTime || 0;
       const dur = getDuration();
-      const pct = dur > 0 ? Math.max(0, Math.min(100, (cur / dur) * 100)) : 0;
+      const win = getVisibleWindow();
+      const pct = win.span > 0 ? Math.max(0, Math.min(100, ((cur - win.start) / win.span) * 100)) : 0;
+
+      maybeTriggerBeatClick(cur);
 
       el.currentTimeText.textContent = fmtTime(cur, true);
       el.durationText.textContent = fmtTime(dur, true);
@@ -2281,11 +2806,17 @@
         ph.style.left = `${pct}%`;
       });
 
+      if (state.zoomMode !== "full") {
+        updateTimeAxis();
+        renderAnnotationsInLanes();
+      } else if (state.activeSectionStart !== null) {
+        updateLiveSectionBar();
+      }
+
       if (state.activeSectionStart !== null) {
         const s = Math.min(state.activeSectionStart, cur);
         const e = Math.max(state.activeSectionStart, cur);
         el.recordingText.textContent = `Recording section: ${fmtTime(s)} → ${fmtTime(e)} (${(e - s).toFixed(1)}s)`;
-        updateLiveSectionBar();
       }
 
       drawAllCanvases();
@@ -2293,8 +2824,8 @@
     }
 
     function syncHoverAcrossLanes(pct, activeLaneId) {
-      const dur = getDuration();
-      const t = pct !== null && dur > 0 ? (pct / 100) * dur : 0;
+      const win = getVisibleWindow();
+      const t = pct !== null && win.span > 0 ? win.start + (pct / 100) * win.span : 0;
       el.lanesContainer.querySelectorAll(".lane-body").forEach((body) => {
         const line = body.querySelector(".hover-line");
         const badge = body.querySelector(".hover-badge");
@@ -2313,9 +2844,16 @@
           if (lid === "vocals:pitch") {
             const sample = getPitchSampleAtTime(t);
             if (sample) label += ` · ${sample.note} (${Math.round(sample.hz)} Hz)`;
+          } else if (lid === "full:beats") {
+            const bi = getBeatInfoAtTime(t);
+            if (bi) {
+              const kind = bi.isDownbeat ? "Downbeat 1" : `Beat ${bi.beatInBar}`;
+              const barStr = bi.barNum > 0 ? `Bar ${bi.barNum} · ` : "";
+              label += ` · ${barStr}${kind} (${bi.localBpm} BPM)`;
+            }
           }
           badge.style.display = "block";
-          badge.style.left = `${Math.max(8, Math.min(92, pct))}%`;
+          badge.style.left = `${Math.max(10, Math.min(90, pct))}%`;
           badge.textContent = label;
         } else {
           badge.style.display = "none";
@@ -2328,6 +2866,11 @@
         const rect = body.getBoundingClientRect();
         if (rect.width <= 0) return 0;
         return Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+      }
+
+      function pctToTime(pct) {
+        const win = getVisibleWindow();
+        return win.start + (pct / 100) * win.span;
       }
 
       body.addEventListener("pointerdown", (ev) => {
@@ -2343,14 +2886,14 @@
         state.segmentStopAt = null;
         body.setPointerCapture(ev.pointerId);
         const pct = clientXToPct(ev.clientX);
-        seekTo((pct / 100) * getDuration());
+        seekTo(pctToTime(pct));
       });
 
       body.addEventListener("pointermove", (ev) => {
         const pct = clientXToPct(ev.clientX);
         syncHoverAcrossLanes(pct, laneId);
         if (state.isScrubbing) {
-          seekTo((pct / 100) * getDuration());
+          seekTo(pctToTime(pct));
         }
       });
 
@@ -2499,7 +3042,9 @@
     function seekTo(seconds) {
       const dur = getDuration();
       if (dur <= 0) return;
-      el.audio.currentTime = Math.max(0, Math.min(dur, seconds));
+      const clamped = Math.max(0, Math.min(dur, seconds));
+      el.audio.currentTime = clamped;
+      state.lastClickTime = clamped;
       updatePlayhead();
     }
 
@@ -2628,6 +3173,9 @@
     el.audioSourceSwitcher.querySelectorAll(".seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => { btn.blur(); switchAudioSource(btn.dataset.source); });
     });
+    el.zoomSwitcher.querySelectorAll(".seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => { btn.blur(); setZoomMode(btn.dataset.zoom); });
+    });
     el.extractStemsBtn.addEventListener("click", () => { el.extractStemsBtn.blur(); triggerStemExtraction(); });
 
     el.laneSourceSelect.addEventListener("change", () => { el.laneSourceSelect.blur(); renderLaneViewOptions(); });
@@ -2665,6 +3213,12 @@
       } else if (ev.key === "v" || ev.key === "V") {
         ev.preventDefault();
         cycleAudioSource();
+      } else if (ev.key === "b" || ev.key === "B") {
+        ev.preventDefault();
+        toggleBeatClick();
+      } else if (ev.key === "z" || ev.key === "Z") {
+        ev.preventDefault();
+        cycleZoomMode();
       } else if (ev.key === "m" || ev.key === "M") {
         ev.preventDefault();
         markMoment();
