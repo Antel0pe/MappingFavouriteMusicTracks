@@ -19,3 +19,13 @@
   - some of them were the right energy with interesting sections but they weren't interesting enough overall to add to playlist
   - sometimes they weren't very sing-able. either the words were distorted so it wasn't quite clear what they were saying or it didn't go on long enough
   - generally head bop seems to come down to beat and energy
+
+## 2026-12-11
+
+- hypothesis on what makes a specific section sing-able (not necessarily the whole song):
+  - low enough distortion / effects that the words can be clearly heard (vocal intelligibility & foregrounding)
+  - vocal gets louder and a bit higher than surrounding sections (vocal lift / contrast)
+  - a reason to sing it: smooth pitch movement going up or down (legato / portamento / melodic arch) that sounds good and catchy
+  - long enough duration to catch onto it and sing along (if it's only a few seconds and doesn't continue or let you at least head bop, it feels less sing-able)
+  - an element of catchiness (likely driven by things like internal repetition within the phrase, predictable rhythm with small twists, open sustained vowels, and clean harmonic resolution)
+
