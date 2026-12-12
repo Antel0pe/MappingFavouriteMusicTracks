@@ -18,7 +18,10 @@ import pandas as pd
 from mapping_favourite_music_tracks.audio_analysis import (
     DEFAULT_FEATURES_DIR,
     DEFAULT_STEMS_DIR,
+    extract_beats_for_track,
     get_stem_paths,
+    get_track_bpm,
+    has_extracted_beats,
     has_extracted_stems,
     load_track_features,
     separate_and_analyze_track,
@@ -240,6 +243,8 @@ def discover_tracks(
                     "audio_filename": audio_file.name,
                     "tier": ann_entry.get("tier"),
                     "has_stems": has_extracted_stems(track_id, stems_dir, features_dir),
+                    "has_beats": has_extracted_beats(track_id, features_dir),
+                    "bpm": get_track_bpm(track_id, features_dir),
                     "moment_count": sum(1 for i in items if i.get("type") == "moment"),
                     "section_count": sum(1 for i in items if i.get("type") == "section"),
                 }
@@ -270,6 +275,8 @@ def discover_tracks(
                     "audio_filename": audio_file.name,
                     "tier": ann_entry.get("tier"),
                     "has_stems": has_extracted_stems(track_id, stems_dir, features_dir),
+                    "has_beats": has_extracted_beats(track_id, features_dir),
+                    "bpm": get_track_bpm(track_id, features_dir),
                     "moment_count": sum(1 for i in items if i.get("type") == "moment"),
                     "section_count": sum(1 for i in items if i.get("type") == "section"),
                 }
@@ -304,6 +311,7 @@ class ViewerApp:
         self.features_dir = features_dir
         self.lock = threading.Lock()
         self.extraction_jobs: dict[str, dict[str, str]] = {}
+        self.beat_jobs: dict[str, dict[str, str]] = {}
 
     def get_tracks_and_map(self) -> tuple[list[dict[str, object]], dict[str, Path]]:
         with self.lock:
@@ -326,40 +334,98 @@ class ViewerApp:
 
     def get_features_status(self, track_id: str) -> dict[str, object]:
         with self.lock:
-            job = self.extraction_jobs.get(track_id)
-            if job and job.get("status") == "processing":
-                return {
-                    "track_id": track_id,
-                    "status": "processing",
-                    "message": job.get("message", "Extracting stems..."),
-                    "has_stems": False,
-                    "features": None,
-                }
-            if job and job.get("status") == "error":
-                return {
-                    "track_id": track_id,
-                    "status": "error",
-                    "message": job.get("message", "Extraction failed"),
-                    "has_stems": has_extracted_stems(track_id, self.stems_dir, self.features_dir),
-                    "features": None,
-                }
+            stem_job = self.extraction_jobs.get(track_id)
+            beat_job = self.beat_jobs.get(track_id)
 
-        if has_extracted_stems(track_id, self.stems_dir, self.features_dir):
-            features = load_track_features(track_id, self.features_dir)
-            return {
-                "track_id": track_id,
-                "status": "ready",
-                "message": "Ready",
-                "has_stems": True,
-                "features": features,
-            }
+        stems_ready = has_extracted_stems(track_id, self.stems_dir, self.features_dir)
+        beats_ready = has_extracted_beats(track_id, self.features_dir)
+        features = load_track_features(track_id, self.features_dir) if (stems_ready or beats_ready) else None
+
+        if stem_job and stem_job.get("status") == "processing":
+            stem_status = "processing"
+            stem_msg = stem_job.get("message", "Extracting stems...")
+        elif stem_job and stem_job.get("status") == "error":
+            stem_status = "error"
+            stem_msg = stem_job.get("message", "Extraction failed")
+        elif stems_ready:
+            stem_status = "ready"
+            stem_msg = "Ready"
+        else:
+            stem_status = "missing"
+            stem_msg = "Stems not extracted yet"
+
+        if beat_job and beat_job.get("status") == "processing":
+            beats_status = "processing"
+            beats_msg = beat_job.get("message", "Tracking beats...")
+        elif beat_job and beat_job.get("status") == "error":
+            beats_status = "error"
+            beats_msg = beat_job.get("message", "Beat tracking failed")
+        elif beats_ready:
+            beats_status = "ready"
+            beats_msg = "Ready"
+        else:
+            beats_status = "missing"
+            beats_msg = "Beats not extracted yet"
 
         return {
             "track_id": track_id,
-            "status": "missing",
-            "message": "Stems not extracted yet",
-            "has_stems": False,
-            "features": None,
+            "status": stem_status,
+            "message": stem_msg,
+            "has_stems": stems_ready,
+            "has_beats": beats_ready,
+            "beats_status": beats_status,
+            "beats_message": beats_msg,
+            "features": features,
+        }
+
+    def start_beat_extraction(self, track_id: str, force: bool = False) -> dict[str, object]:
+        _, audio_map = self.get_tracks_and_map()
+        audio_path = audio_map.get(track_id)
+        if not audio_path or not audio_path.exists():
+            raise FileNotFoundError(f"Audio file not found for track {track_id}")
+
+        with self.lock:
+            job = self.beat_jobs.get(track_id)
+            if job and job.get("status") == "processing":
+                return {
+                    "track_id": track_id,
+                    "beats_status": "processing",
+                    "beats_message": job.get("message", "Tracking beats..."),
+                }
+            if not force and has_extracted_beats(track_id, self.features_dir):
+                return {
+                    "track_id": track_id,
+                    "beats_status": "ready",
+                    "beats_message": "Already extracted",
+                }
+            self.beat_jobs[track_id] = {
+                "status": "processing",
+                "message": "Starting Beat This! neural beat tracker...",
+            }
+
+        def worker() -> None:
+            def on_progress(msg: str) -> None:
+                with self.lock:
+                    self.beat_jobs[track_id] = {"status": "processing", "message": msg}
+
+            try:
+                extract_beats_for_track(
+                    audio_path=audio_path,
+                    track_id=track_id,
+                    features_dir=self.features_dir,
+                    progress_cb=on_progress,
+                )
+                with self.lock:
+                    self.beat_jobs[track_id] = {"status": "ready", "message": "Done"}
+            except Exception as exc:
+                with self.lock:
+                    self.beat_jobs[track_id] = {"status": "error", "message": str(exc)}
+
+        threading.Thread(target=worker, daemon=True).start()
+        return {
+            "track_id": track_id,
+            "beats_status": "processing",
+            "beats_message": "Starting Beat This! neural beat tracker...",
         }
 
     def start_extraction(self, track_id: str, force: bool = False) -> dict[str, object]:
@@ -657,6 +723,24 @@ def make_handler(app: ViewerApp) -> type[BaseHTTPRequestHandler]:
                     self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
                     return
                 self._send_json(res, HTTPStatus.ACCEPTED if res.get("status") == "processing" else HTTPStatus.OK)
+                return
+
+            if path.startswith("/api/extract-beats/"):
+                track_id = unquote(path.removeprefix("/api/extract-beats/"))
+                if not _SAFE_ID_RE.fullmatch(track_id):
+                    self._send_json({"error": "Invalid track id"}, HTTPStatus.BAD_REQUEST)
+                    return
+                qs = parse_qs(parsed.query)
+                force = (qs.get("force") or ["false"])[0].lower() in ("1", "true", "yes")
+                try:
+                    res = app.start_beat_extraction(track_id, force=force)
+                except FileNotFoundError as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.NOT_FOUND)
+                    return
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                    return
+                self._send_json(res, HTTPStatus.ACCEPTED if res.get("beats_status") == "processing" else HTTPStatus.OK)
                 return
 
             self._send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)

@@ -1,4 +1,4 @@
-"""Separate vocals/instrumental with htdemucs and extract neural vocal pitch (torchcrepe)."""
+"""Separate vocals/instrumental with htdemucs and extract neural vocal pitch (torchcrepe) and beats (beat_this)."""
 
 from __future__ import annotations
 
@@ -25,9 +25,22 @@ DEFAULT_FEATURES_DIR = DEFAULT_DATA_DIR / "features"
 DEMUCS_SR = 44100
 CREPE_SR = 16000
 CREPE_HOP_SAMPLES = 400  # 25 ms (40 Hz)
+BEAT_THIS_SR = 22050
+BEAT_THIS_FPS = 50
 LOUDNESS_BINS = 420
 
 _DEMUCS_MODEL_CACHE = None
+_BEAT_THIS_CACHE: dict[str, object] = {}
+
+
+def _get_beat_this_model(checkpoint: str = "final0"):
+    model = _BEAT_THIS_CACHE.get(checkpoint)
+    if model is None:
+        from beat_this.inference import Audio2Beats
+
+        model = Audio2Beats(checkpoint_path=checkpoint, device="cpu", float16=False, dbn=False)
+        _BEAT_THIS_CACHE[checkpoint] = model
+    return model
 
 
 def _get_demucs_model():
@@ -220,6 +233,76 @@ def _extract_vocal_pitch_crepe(
     }
 
 
+def _extract_beats_beat_this(
+    audio: np.ndarray,
+    sample_rate: int = BEAT_THIS_SR,
+    checkpoint: str = "final0",
+) -> dict[str, object]:
+    """Run neural beat & downbeat tracking (Beat This!) on an audio array (1D mono or 2D stereo)."""
+    import torch
+
+    if audio.ndim == 2:
+        # Handle both (2, N) and (N, 2)
+        mono = np.mean(audio, axis=0) if audio.shape[0] <= 2 else np.mean(audio, axis=1)
+    else:
+        mono = audio
+    mono = np.asarray(mono, dtype=np.float32)
+
+    tracker = _get_beat_this_model(checkpoint=checkpoint)
+    spect = tracker.signal2spect(mono, sample_rate)
+    beat_logits, downbeat_logits = tracker.spect2frames(spect)
+    beat_times_np, downbeat_times_np = tracker.frames2beats(beat_logits, downbeat_logits)
+
+    beat_probs = torch.sigmoid(beat_logits).detach().cpu().numpy()
+    n_frames = len(beat_probs)
+
+    beat_list = [round(float(t), 3) for t in beat_times_np]
+    downbeat_list = [round(float(t), 3) for t in downbeat_times_np]
+    conf_list: list[float] = []
+    for t in beat_times_np:
+        idx = int(round(float(t) * BEAT_THIS_FPS))
+        idx = max(0, min(n_frames - 1, idx)) if n_frames > 0 else 0
+        conf_list.append(round(float(beat_probs[idx]), 3) if n_frames > 0 else 1.0)
+
+    bpm: float | None = None
+    bpm_std: float | None = None
+    if len(beat_times_np) >= 2:
+        ibis = np.diff(beat_times_np)
+        valid = ibis[(ibis >= 0.2) & (ibis <= 2.0)]
+        if valid.size > 0:
+            med_ibi = float(np.median(valid))
+            # Beat This! frames are quantized to 20ms (50 fps), so use the trimmed mean
+            # of inlier IBIs (within 15% of median) for sub-frame BPM accuracy.
+            inliers = valid[np.abs(valid - med_ibi) <= 0.15 * med_ibi]
+            mean_ibi = float(np.mean(inliers)) if inliers.size > 0 else med_ibi
+            bpm = round(60.0 / mean_ibi, 1)
+            if inliers.size >= 2:
+                bpm_std = round(float(np.std(60.0 / inliers)), 2)
+            else:
+                bpm_std = 0.0
+
+    beats_per_bar: int | None = None
+    if len(downbeat_times_np) >= 2 and len(beat_times_np) >= 2:
+        # Count beats per bar using nearest beat index of each downbeat
+        db_indices = [int(np.argmin(np.abs(beat_times_np - dt))) for dt in downbeat_times_np]
+        bar_lens = np.diff(db_indices)
+        bar_lens = bar_lens[(bar_lens >= 2) & (bar_lens <= 12)]
+        if bar_lens.size > 0:
+            beats_per_bar = int(round(float(np.median(bar_lens))))
+
+    return {
+        "method": f"beat_this-{checkpoint}",
+        "bpm": bpm,
+        "bpm_std": bpm_std,
+        "beats_per_bar": beats_per_bar,
+        "beat_count": len(beat_list),
+        "downbeat_count": len(downbeat_list),
+        "beat_times": beat_list,
+        "downbeat_times": downbeat_list,
+        "beat_confidence": conf_list,
+    }
+
+
 def get_stem_paths(track_id: str, stems_dir: Path = DEFAULT_STEMS_DIR) -> dict[str, Path]:
     track_dir = stems_dir / track_id
     return {
@@ -239,13 +322,98 @@ def has_extracted_stems(
 ) -> bool:
     stems = get_stem_paths(track_id, stems_dir)
     feat = get_features_path(track_id, features_dir)
-    return (
+    if not (
         feat.exists()
         and stems["vocals"].exists()
         and stems["vocals"].stat().st_size > 0
         and stems["instrumental"].exists()
         and stems["instrumental"].stat().st_size > 0
-    )
+    ):
+        return False
+    try:
+        data = json.loads(feat.read_text(encoding="utf-8"))
+        return bool(data.get("vocal_pitch"))
+    except Exception:
+        return False
+
+
+def has_extracted_beats(
+    track_id: str,
+    features_dir: Path = DEFAULT_FEATURES_DIR,
+) -> bool:
+    feat = get_features_path(track_id, features_dir)
+    if not feat.exists():
+        return False
+    try:
+        data = json.loads(feat.read_text(encoding="utf-8"))
+        beats = data.get("beats")
+        return isinstance(beats, dict) and isinstance(beats.get("beat_times"), list)
+    except Exception:
+        return False
+
+
+def get_track_bpm(
+    track_id: str,
+    features_dir: Path = DEFAULT_FEATURES_DIR,
+) -> float | None:
+    feat = get_features_path(track_id, features_dir)
+    if not feat.exists():
+        return None
+    try:
+        data = json.loads(feat.read_text(encoding="utf-8"))
+        beats = data.get("beats")
+        if isinstance(beats, dict) and beats.get("bpm") is not None:
+            return float(beats["bpm"])
+    except Exception:
+        pass
+    return None
+
+
+def _save_features_payload(payload: dict, track_id: str, features_dir: Path = DEFAULT_FEATURES_DIR) -> None:
+    features_dir.mkdir(parents=True, exist_ok=True)
+    feat_path = get_features_path(track_id, features_dir)
+    tmp_path = feat_path.with_suffix(".json.tmp")
+    tmp_path.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
+    tmp_path.replace(feat_path)
+
+
+def extract_beats_for_track(
+    audio_path: Path,
+    track_id: str,
+    features_dir: Path = DEFAULT_FEATURES_DIR,
+    checkpoint: str = "final0",
+    progress_cb: Callable[[str], None] | None = None,
+) -> dict:
+    """Extract neural beats & downbeats (Beat This!) and merge into data/features/<track_id>.json."""
+
+    def report(msg: str) -> None:
+        if progress_cb:
+            progress_cb(msg)
+
+    report("Decoding audio for neural beat tracking...")
+    mix_stereo = _decode_audio_stereo(audio_path, sample_rate=BEAT_THIS_SR)
+    duration_s = round(mix_stereo.shape[1] / BEAT_THIS_SR, 3)
+
+    report(f"Tracking beats & downbeats with Beat This! ({checkpoint})...")
+    beats = _extract_beats_beat_this(mix_stereo, sample_rate=BEAT_THIS_SR, checkpoint=checkpoint)
+
+    existing = load_track_features(track_id, features_dir) or {}
+    loudness = existing.get("loudness") if isinstance(existing.get("loudness"), dict) else {}
+    if "full" not in loudness:
+        loudness["full"] = _compute_loudness_curve(mix_stereo, LOUDNESS_BINS)
+
+    payload = {
+        **existing,
+        "version": max(1, int(existing.get("version", 1))),
+        "track_id": track_id,
+        "duration_s": existing.get("duration_s") or duration_s,
+        "loudness_bins": existing.get("loudness_bins") or LOUDNESS_BINS,
+        "loudness": loudness,
+        "beats": beats,
+    }
+    _save_features_payload(payload, track_id, features_dir)
+    report("Done")
+    return payload
 
 
 def load_track_features(track_id: str, features_dir: Path = DEFAULT_FEATURES_DIR) -> dict | None:
@@ -315,6 +483,12 @@ def separate_and_analyze_track(
         model_capacity=crepe_model,
     )
 
+    existing = load_track_features(track_id, features_dir) or {}
+    beats = existing.get("beats")
+    if not isinstance(beats, dict) or not isinstance(beats.get("beat_times"), list):
+        report("Tracking beats & downbeats with Beat This!...")
+        beats = _extract_beats_beat_this(mix_stereo, sample_rate=DEMUCS_SR)
+
     payload = {
         "version": 1,
         "track_id": track_id,
@@ -323,13 +497,10 @@ def separate_and_analyze_track(
         "loudness_bins": LOUDNESS_BINS,
         "loudness": loudness,
         "vocal_pitch": vocal_pitch,
+        "beats": beats,
     }
 
-    features_dir.mkdir(parents=True, exist_ok=True)
-    feat_path = get_features_path(track_id, features_dir)
-    tmp_path = feat_path.with_suffix(".json.tmp")
-    tmp_path.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
-    tmp_path.replace(feat_path)
+    _save_features_payload(payload, track_id, features_dir)
 
     report("Done")
     return payload
@@ -406,6 +577,103 @@ def main(argv: list[str] | None = None) -> None:
             progress_cb=lambda m: print(f"  -> {m}"),
         )
         print(f"[done] {label} ({sid})")
+
+
+def main_beats(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        prog="extract-beats",
+        description="Extract neural beats & downbeats (Beat This!) for downloaded tracks.",
+    )
+    parser.add_argument("track_ids", nargs="*", help="Track ID(s) or substring(s) of track name to process.")
+    parser.add_argument("--annotated", action="store_true", help="Process all tracks annotated in annotations.json.")
+    parser.add_argument("--all", action="store_true", help="Process all downloaded tracks in manifest.csv.")
+    parser.add_argument("--force", action="store_true", help="Re-extract even if beats already exist.")
+    parser.add_argument("--checkpoint", default="final0", help="Beat This! checkpoint name (default: final0).")
+    parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST_PATH)
+    parser.add_argument("--annotations", type=Path, default=DEFAULT_DATA_DIR / "annotations.json")
+    parser.add_argument("--audio-dir", type=Path, default=DEFAULT_AUDIO_DIR)
+    parser.add_argument("--features-dir", type=Path, default=DEFAULT_FEATURES_DIR)
+    args = parser.parse_args(argv)
+
+    if not args.all and not args.annotated and not args.track_ids:
+        parser.error("Provide track IDs/name queries, --annotated, or --all.")
+
+    df = pd.read_csv(args.manifest, dtype=str, keep_default_na=False) if args.manifest.exists() else pd.DataFrame()
+    manifest_map: dict[str, tuple[str, Path]] = {}
+    for _, row in df.iterrows():
+        sid = row.get("spotify_id", "").strip()
+        if not sid:
+            continue
+        ap = Path(row.get("audio_path", "").strip())
+        if not ap.exists():
+            ap = args.audio_dir / f"{sid}.opus"
+        if ap.exists():
+            label = f"{row.get('artist_names', '').strip()} - {row.get('track_name', '').strip()}"
+            manifest_map[sid] = (label, ap)
+
+    targets: list[tuple[str, str, Path]] = []
+    if args.all:
+        for sid, (label, ap) in manifest_map.items():
+            targets.append((sid, label, ap))
+    elif args.annotated:
+        if not args.annotations.exists():
+            raise SystemExit(f"Annotations file not found: {args.annotations}")
+        ann = json.loads(args.annotations.read_text(encoding="utf-8"))
+        for sid, entry in (ann.get("tracks") or {}).items():
+            if not isinstance(entry, dict):
+                continue
+            if not (entry.get("items") or entry.get("tier") or entry.get("track_note")):
+                continue
+            if sid in manifest_map:
+                label, ap = manifest_map[sid]
+                targets.append((sid, label, ap))
+            else:
+                cand = args.audio_dir / f"{sid}.opus"
+                if cand.exists():
+                    label = f"{entry.get('artist_names', '')} - {entry.get('track_name', sid)}"
+                    targets.append((sid, label, cand))
+                else:
+                    print(f"[skip] Audio not found for annotated track {sid}")
+    else:
+        for query in args.track_ids:
+            q_low = query.lower()
+            matched = False
+            for sid, (label, ap) in manifest_map.items():
+                if sid == query or q_low in label.lower():
+                    targets.append((sid, label, ap))
+                    matched = True
+            if not matched:
+                cand = args.audio_dir / f"{query}.opus"
+                if cand.exists():
+                    targets.append((query, query, cand))
+                else:
+                    print(f"[skip] Could not find track matching: {query}")
+
+    seen: set[str] = set()
+    unique_targets = []
+    for item in targets:
+        if item[0] not in seen:
+            seen.add(item[0])
+            unique_targets.append(item)
+
+    for sid, label, ap in unique_targets:
+        if not args.force and has_extracted_beats(sid, args.features_dir):
+            bpm = get_track_bpm(sid, args.features_dir)
+            print(f"[cached] {label} ({sid}) -> {bpm} BPM")
+            continue
+        print(f"[beats] {label} ({sid})...")
+        payload = extract_beats_for_track(
+            audio_path=ap,
+            track_id=sid,
+            features_dir=args.features_dir,
+            checkpoint=args.checkpoint,
+            progress_cb=lambda m: print(f"  -> {m}"),
+        )
+        b = payload["beats"]
+        print(
+            f"[done] {label}: {b['bpm']} BPM (±{b['bpm_std']}), "
+            f"{b['beat_count']} beats, {b['downbeat_count']} downbeats ({b['beats_per_bar']}/bar)"
+        )
 
 
 if __name__ == "__main__":
