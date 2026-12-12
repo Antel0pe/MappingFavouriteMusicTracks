@@ -18,6 +18,7 @@ ENV/
 
 # Local datasets, exports, and downloaded audio
 data/
+projects/
 
 # Environment & secrets
 .env

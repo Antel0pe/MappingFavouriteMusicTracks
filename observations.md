@@ -29,3 +29,10 @@
   - long enough duration to catch onto it and sing along (if it's only a few seconds and doesn't continue or let you at least head bop, it feels less sing-able)
   - an element of catchiness (likely driven by things like internal repetition within the phrase, predictable rhythm with small twists, open sustained vowels, and clean harmonic resolution)
 
+## 2026-12-12
+
+- beat needs to be between roughly 80-120bpm. middle is sweet spot
+- songs dont need to start off sounding like theyre at that bpm
+- bpm by itself does not define if something is a head bop. i prefer a clearer beat with something like a drum rather than something more subtle
+- prefer a generally more consistent beat, the start can be a little lower energy but once it gets into it prefer minimal disruptions. there can be slowdown periods but they shouldnt completely change beat
+
