@@ -18,6 +18,8 @@ import pandas as pd
 from mapping_favourite_music_tracks.audio_analysis import (
     DEFAULT_FEATURES_DIR,
     DEFAULT_STEMS_DIR,
+    ensure_instrumental_pitch,
+    ensure_vocal_energy,
     extract_beats_for_track,
     get_stem_paths,
     get_track_bpm,
@@ -340,6 +342,16 @@ class ViewerApp:
         stems_ready = has_extracted_stems(track_id, self.stems_dir, self.features_dir)
         beats_ready = has_extracted_beats(track_id, self.features_dir)
         features = load_track_features(track_id, self.features_dir) if (stems_ready or beats_ready) else None
+        if stems_ready and features and not isinstance(features.get("instrumental_pitch"), dict):
+            try:
+                features = ensure_instrumental_pitch(track_id, self.stems_dir, self.features_dir) or features
+            except Exception:
+                pass
+        if stems_ready and features and not isinstance(features.get("vocal_energy"), dict):
+            try:
+                features = ensure_vocal_energy(track_id, self.stems_dir, self.features_dir) or features
+            except Exception:
+                pass
 
         if stem_job and stem_job.get("status") == "processing":
             stem_status = "processing"
