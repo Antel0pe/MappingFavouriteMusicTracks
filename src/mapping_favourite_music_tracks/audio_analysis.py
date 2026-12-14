@@ -11,7 +11,7 @@ from typing import Callable
 
 import numpy as np
 import pandas as pd
-from scipy.signal import resample_poly
+from scipy.signal import resample_poly, stft
 
 from mapping_favourite_music_tracks.ingest import (
     DEFAULT_AUDIO_DIR,
@@ -231,6 +231,196 @@ def _extract_vocal_pitch_crepe(
         "hz": hz_series,
         "confidence": conf_series,
     }
+
+
+def _extract_instrumental_pitch(
+    instrumental_stereo: np.ndarray,
+    sample_rate: int = DEMUCS_SR,
+    fmin: float = 65.0,
+    fmax: float = 2000.0,
+) -> dict[str, object]:
+    """Compute perceptual log-frequency pitch center (65-2000 Hz) of the polyphonic instrumental stem."""
+    if instrumental_stereo.ndim == 2:
+        mono = np.mean(instrumental_stereo, axis=0) if instrumental_stereo.shape[0] <= 2 else np.mean(instrumental_stereo, axis=1)
+    else:
+        mono = instrumental_stereo
+    mono = np.asarray(mono, dtype=np.float32)
+
+    target_sr = 22050
+    if sample_rate != target_sr:
+        g = math.gcd(target_sr, sample_rate)
+        audio_22k = resample_poly(mono, target_sr // g, sample_rate // g).astype(np.float32, copy=False)
+    else:
+        audio_22k = mono
+
+    nperseg = 2048
+    hop = 1024  # ~46.4 ms (~21.5 Hz)
+    freqs, _, Z = stft(audio_22k, fs=target_sr, nperseg=nperseg, noverlap=nperseg - hop)
+    mag = np.abs(Z)
+    pwr = mag * mag
+    frame_energy = pwr.sum(axis=0)
+    if frame_energy.size == 0:
+        return {
+            "method": "log_spectral_centroid_65_2000hz",
+            "hop_s": round(hop / target_sr, 5),
+            "midi_min": 48.0,
+            "midi_max": 84.0,
+            "active_ratio": 0.0,
+            "midi": [],
+            "hz": [],
+        }
+
+    # Gate near-silent frames cleanly (below -35 dB from peak or bottom 10% energy)
+    peak_e = float(np.max(frame_energy))
+    thresh = max(peak_e * (10.0 ** (-3.5)), float(np.percentile(frame_energy, 10)))
+    active_mask = frame_energy > thresh
+
+    band_mask = (freqs >= fmin) & (freqs <= fmax)
+    f_band = freqs[band_mask]
+    m_band = mag[band_mask, :]
+    log_f = np.log2(f_band)[:, None]
+
+    denom = m_band.sum(axis=0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        geo_hz = np.where(denom > 1e-12, 2.0 ** ((log_f * m_band).sum(axis=0) / np.maximum(denom, 1e-12)), np.nan)
+
+    midi_series: list[float | None] = []
+    hz_series: list[float | None] = []
+    active_midis: list[float] = []
+
+    for i in range(len(geo_hz)):
+        hz = float(geo_hz[i])
+        if active_mask[i] and math.isfinite(hz) and hz >= fmin:
+            midi = _hz_to_midi(hz)
+            hz_series.append(round(hz, 2))
+            midi_series.append(round(midi, 2))
+            active_midis.append(midi)
+        else:
+            hz_series.append(None)
+            midi_series.append(None)
+
+    if active_midis:
+        p02 = float(np.percentile(active_midis, 2))
+        p98 = float(np.percentile(active_midis, 98))
+        midi_min = round(max(36.0, math.floor(p02) - 2.0), 1)
+        midi_max = round(min(96.0, math.ceil(p98) + 2.0), 1)
+        if midi_max - midi_min < 12.0:
+            center = (midi_min + midi_max) / 2.0
+            midi_min = round(center - 6.0, 1)
+            midi_max = round(center + 6.0, 1)
+    else:
+        midi_min, midi_max = 48.0, 84.0
+
+    return {
+        "method": "log_spectral_centroid_65_2000hz",
+        "hop_s": round(hop / target_sr, 5),
+        "midi_min": midi_min,
+        "midi_max": midi_max,
+        "active_ratio": round(len(active_midis) / max(1, len(geo_hz)), 4),
+        "midi": midi_series,
+        "hz": hz_series,
+    }
+
+
+def ensure_instrumental_pitch(
+    track_id: str,
+    stems_dir: Path = DEFAULT_STEMS_DIR,
+    features_dir: Path = DEFAULT_FEATURES_DIR,
+) -> dict | None:
+    """Compute and cache instrumental_pitch from an existing instrumental stem if missing."""
+    existing = load_track_features(track_id, features_dir)
+    if not existing:
+        return None
+    if isinstance(existing.get("instrumental_pitch"), dict) and isinstance(existing["instrumental_pitch"].get("midi"), list):
+        return existing
+    inst_path = get_stem_paths(track_id, stems_dir)["instrumental"]
+    if not inst_path.exists() or inst_path.stat().st_size == 0:
+        return existing
+    inst_stereo = _decode_audio_stereo(inst_path, sample_rate=22050)
+    inst_pitch = _extract_instrumental_pitch(inst_stereo, sample_rate=22050)
+    payload = {**existing, "instrumental_pitch": inst_pitch}
+    _save_features_payload(payload, track_id, features_dir)
+    return payload
+
+
+def _extract_vocal_energy(
+    vocals_stereo: np.ndarray,
+    sample_rate: int = DEMUCS_SR,
+    window_s: float = 8.0,
+    step_s: float = 2.0,
+) -> dict[str, object]:
+    """Compute per-window vocal projection energy (1.5-4.5 kHz vs 150-800 Hz dB) on active singing windows."""
+    if vocals_stereo.ndim == 2:
+        mono = np.mean(vocals_stereo, axis=0) if vocals_stereo.shape[0] <= 2 else np.mean(vocals_stereo, axis=1)
+    else:
+        mono = vocals_stereo
+    mono = np.asarray(mono, dtype=np.float32)
+
+    target_sr = 22050
+    if sample_rate != target_sr:
+        g = math.gcd(target_sr, sample_rate)
+        audio_22k = resample_poly(mono, target_sr // g, sample_rate // g).astype(np.float32, copy=False)
+    else:
+        audio_22k = mono
+
+    freqs, times, Z = stft(audio_22k, fs=target_sr, nperseg=1024, noverlap=512)
+    pwr = np.abs(Z) ** 2
+    frame_energy = pwr.sum(axis=0)
+    if frame_energy.size == 0 or times.size == 0:
+        return {
+            "method": "band_ratio_1500_4500_vs_150_800hz",
+            "window_s": window_s,
+            "step_s": step_s,
+            "window_times": [],
+            "window_db": [],
+        }
+
+    thresh = float(np.percentile(frame_energy, 50))
+    lo_mask = (freqs >= 150.0) & (freqs <= 800.0)
+    hi_mask = (freqs >= 1500.0) & (freqs <= 4500.0)
+    lo_e = pwr[lo_mask, :].sum(axis=0) + 1e-12
+    hi_e = pwr[hi_mask, :].sum(axis=0) + 1e-12
+    eff_db = 10.0 * np.log10(hi_e / lo_e)
+
+    win_times: list[float] = []
+    win_dbs: list[float] = []
+    dur = float(times[-1])
+    t0 = 0.0
+    while t0 + window_s <= dur:
+        mask = (times >= t0) & (times <= t0 + window_s) & (frame_energy > thresh)
+        if int(mask.sum()) >= 40:
+            win_times.append(round(t0 + window_s / 2.0, 2))
+            win_dbs.append(round(float(np.median(eff_db[mask])), 2))
+        t0 += step_s
+
+    return {
+        "method": "band_ratio_1500_4500_vs_150_800hz",
+        "window_s": window_s,
+        "step_s": step_s,
+        "window_times": win_times,
+        "window_db": win_dbs,
+    }
+
+
+def ensure_vocal_energy(
+    track_id: str,
+    stems_dir: Path = DEFAULT_STEMS_DIR,
+    features_dir: Path = DEFAULT_FEATURES_DIR,
+) -> dict | None:
+    """Compute and cache vocal_energy from an existing vocal stem if missing."""
+    existing = load_track_features(track_id, features_dir)
+    if not existing:
+        return None
+    if isinstance(existing.get("vocal_energy"), dict) and isinstance(existing["vocal_energy"].get("window_db"), list):
+        return existing
+    voc_path = get_stem_paths(track_id, stems_dir)["vocals"]
+    if not voc_path.exists() or voc_path.stat().st_size == 0:
+        return existing
+    voc_stereo = _decode_audio_stereo(voc_path, sample_rate=22050)
+    vocal_energy = _extract_vocal_energy(voc_stereo, sample_rate=22050)
+    payload = {**existing, "vocal_energy": vocal_energy}
+    _save_features_payload(payload, track_id, features_dir)
+    return payload
 
 
 def _extract_beats_beat_this(
@@ -483,6 +673,18 @@ def separate_and_analyze_track(
         model_capacity=crepe_model,
     )
 
+    report("Computing instrumental pitch center...")
+    instrumental_pitch = _extract_instrumental_pitch(
+        instrumental_stereo,
+        sample_rate=DEMUCS_SR,
+    )
+
+    report("Computing vocal energy windows...")
+    vocal_energy = _extract_vocal_energy(
+        vocals_stereo,
+        sample_rate=DEMUCS_SR,
+    )
+
     existing = load_track_features(track_id, features_dir) or {}
     beats = existing.get("beats")
     if not isinstance(beats, dict) or not isinstance(beats.get("beat_times"), list):
@@ -497,6 +699,8 @@ def separate_and_analyze_track(
         "loudness_bins": LOUDNESS_BINS,
         "loudness": loudness,
         "vocal_pitch": vocal_pitch,
+        "vocal_energy": vocal_energy,
+        "instrumental_pitch": instrumental_pitch,
         "beats": beats,
     }
 

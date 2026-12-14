@@ -194,6 +194,13 @@
 
     .now-playing { min-width: 0; }
 
+    .now-playing-title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
     .now-playing h1 {
       margin: 0;
       font-size: 18px;
@@ -201,6 +208,280 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    /* Hidden-by-default Track Attribute Scorecard (hover or click to reveal) */
+    .scorecard-anchor {
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .scorecard-trigger {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-family: var(--sans);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
+    }
+
+    .scorecard-trigger:hover:not(:disabled),
+    .scorecard-anchor.pinned .scorecard-trigger {
+      background: var(--surface-hover);
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    .scorecard-trigger:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .scorecard-popover {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0;
+      width: 390px;
+      max-width: min(390px, calc(100vw - 48px));
+      background: #111722;
+      border: 1px solid #33415a;
+      border-radius: 10px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.62);
+      padding: 12px 14px;
+      z-index: 45;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translateY(-4px);
+      transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s ease;
+    }
+
+    /* Invisible bridge so moving pointer from trigger to popover keeps hover active */
+    .scorecard-popover::before {
+      content: "";
+      position: absolute;
+      top: -10px;
+      left: 0;
+      right: 0;
+      height: 10px;
+    }
+
+    .scorecard-anchor:not(.disabled):hover .scorecard-popover,
+    .scorecard-anchor.pinned:not(.disabled) .scorecard-popover {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+
+    .sc-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .sc-title {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .sc-pin-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 400;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    .sc-close-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      border-radius: 5px;
+      width: 22px;
+      height: 22px;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sc-close-btn:hover {
+      background: var(--surface-hover);
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    .sc-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .sc-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(255, 255, 255, 0.045);
+      border-radius: 7px;
+    }
+
+    .sc-row-main {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .sc-attr-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .sc-attr-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .sc-target {
+      font-size: 10px;
+      font-family: var(--mono);
+      color: var(--text-muted);
+    }
+
+    .sc-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.3;
+    }
+
+    .sc-right {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+
+    .sc-val {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .sc-val.muted {
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .sc-badge {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .sc-badge.pass { background: rgba(52, 211, 153, 0.18); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.45); }
+    .sc-badge.warn { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.45); }
+    .sc-badge.fail { background: rgba(244, 63, 94, 0.18); color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.45); }
+    .sc-badge.tbd  { background: rgba(148, 163, 184, 0.14); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.32); }
+    .sc-badge.missing { background: rgba(148, 163, 184, 0.08); color: #64748b; border: 1px dashed rgba(148, 163, 184, 0.3); }
+
+    .sc-floor-pills {
+      display: inline-flex;
+      gap: 3px;
+      margin-top: 2px;
+    }
+
+    .sc-floor-pill {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .sc-floor-pill:hover { color: var(--text); border-color: #475569; }
+    .sc-floor-pill.active {
+      background: rgba(244, 114, 182, 0.18);
+      border-color: rgba(244, 114, 182, 0.6);
+      color: #f9a8d4;
+    }
+
+    .sc-floor-pill.inst.active {
+      background: rgba(45, 212, 191, 0.18);
+      border-color: rgba(45, 212, 191, 0.6);
+      color: #5eead4;
+    }
+
+    .sc-floor-pill.energy.active {
+      background: rgba(251, 146, 60, 0.18);
+      border-color: rgba(251, 146, 60, 0.6);
+      color: #fdba74;
+    }
+
+    .sc-action-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--accent);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .sc-action-btn:hover { background: var(--surface-hover); border-color: var(--accent); }
+
+    .sc-footer {
+      margin-top: 9px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: var(--mono);
     }
 
     .now-playing-sub {
@@ -451,6 +732,78 @@
     }
 
     .time-readout .dim { color: var(--text-muted); }
+
+    .speed-control {
+      display: inline-flex;
+      align-items: center;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      overflow: hidden;
+      transition: border-color 0.12s, box-shadow 0.12s;
+    }
+
+    .speed-control.modified {
+      border-color: rgba(96, 165, 250, 0.7);
+      box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.2);
+    }
+
+    .speed-step-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 700;
+      width: 26px;
+      height: 31px;
+      padding: 0;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.12s, color 0.12s;
+    }
+
+    .speed-step-btn:hover:not(:disabled) {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+
+    .speed-step-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .speed-input {
+      background: transparent;
+      border: none;
+      border-left: 1px solid rgba(255, 255, 255, 0.06);
+      border-right: 1px solid rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      width: 62px;
+      height: 31px;
+      padding: 0 5px;
+      outline: none;
+      text-align: center;
+    }
+
+    .speed-input:focus {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+
+    .speed-control.modified .speed-input {
+      color: var(--accent);
+    }
+
+    .speed-input:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
 
     /* Audio source switcher & lane toolbar */
     .source-and-lanes-bar {
@@ -1037,7 +1390,24 @@
     <main class="main">
       <header class="topbar">
         <div class="now-playing">
-          <h1 id="trackTitle">Select a track</h1>
+          <div class="now-playing-title-row">
+            <h1 id="trackTitle">Select a track</h1>
+            <div class="scorecard-anchor disabled" id="scorecardAnchor">
+              <button
+                type="button"
+                class="scorecard-trigger"
+                id="scorecardTrigger"
+                disabled
+                aria-expanded="false"
+                aria-controls="scorecardPopover"
+                title="Hover to peek · Click to pin attribute scorecard"
+              >
+                <span aria-hidden="true">▤</span>
+                <span>Scorecard</span>
+              </button>
+              <div class="scorecard-popover" id="scorecardPopover" role="region" aria-label="Track attribute scorecard"></div>
+            </div>
+          </div>
           <div class="now-playing-sub" id="trackSubtitle">No track loaded</div>
         </div>
         <div class="topbar-right">
@@ -1071,6 +1441,30 @@
                 <span id="currentTimeText">0:00.0</span>
                 <span class="dim"> / </span>
                 <span id="durationText" class="dim">0:00.0</span>
+              </div>
+              <div class="speed-control" id="speedControl" title="Playback speed (0.50–2.00×; click to type custom speed or use −/+ for 0.25× steps)">
+                <button class="speed-step-btn" id="speedDownBtn" type="button" disabled title="Slow down (-0.25×)">−</button>
+                <input
+                  id="speedInput"
+                  class="speed-input"
+                  type="text"
+                  inputmode="decimal"
+                  list="speedPresets"
+                  value="1×"
+                  disabled
+                  aria-label="Playback speed (0.50 to 2.00)"
+                  title="Type speed (0.50–2.00, up to 2 decimal places) and press Enter"
+                />
+                <datalist id="speedPresets">
+                  <option value="0.50"></option>
+                  <option value="0.75"></option>
+                  <option value="1.00"></option>
+                  <option value="1.25"></option>
+                  <option value="1.50"></option>
+                  <option value="1.75"></option>
+                  <option value="2.00"></option>
+                </datalist>
+                <button class="speed-step-btn" id="speedUpBtn" type="button" disabled title="Speed up (+0.25×)">+</button>
               </div>
             </div>
 
@@ -1252,6 +1646,48 @@
 
     const DEFAULT_LANES = ["full:loudness", "full:beats", "vocals:pitch", "annotations:marks"];
     const STORAGE_KEY_LANES = "mfmt_lanes_v3";
+    const STORAGE_KEY_PITCH_FLOOR = "mfmt_pitch_floor_hz_v1";
+    const STORAGE_KEY_INST_PITCH_FLOOR = "mfmt_inst_pitch_floor_hz_v1";
+    const STORAGE_KEY_VOCAL_ENERGY_FLOOR = "mfmt_vocal_energy_floor_db_v1";
+    const PITCH_FLOOR_PRESETS = [
+      { hz: 261.63, label: "C4", sub: "262Hz" },
+      { hz: 220.0, label: "A3", sub: "220Hz" },
+      { hz: 164.81, label: "E3", sub: "165Hz" },
+    ];
+    const INST_PITCH_FLOOR_PRESETS = [
+      { hz: 261.63, label: "C4", sub: "262Hz" },
+      { hz: 246.94, label: "B3", sub: "247Hz" },
+      { hz: 220.0, label: "A3", sub: "220Hz" },
+    ];
+    const VOCAL_ENERGY_FLOOR_PRESETS = [
+      { db: -6, label: "-6 dB" },
+      { db: -8, label: "-8 dB" },
+      { db: -10, label: "-10 dB" },
+    ];
+
+    function loadSavedPitchFloor() {
+      try {
+        const raw = Number(localStorage.getItem(STORAGE_KEY_PITCH_FLOOR));
+        if (PITCH_FLOOR_PRESETS.some((p) => Math.abs(p.hz - raw) < 1)) return raw;
+      } catch {}
+      return 261.63; // C4 (~262 Hz) default brighter female floor
+    }
+
+    function loadSavedInstPitchFloor() {
+      try {
+        const raw = Number(localStorage.getItem(STORAGE_KEY_INST_PITCH_FLOOR));
+        if (INST_PITCH_FLOOR_PRESETS.some((p) => Math.abs(p.hz - raw) < 1)) return raw;
+      } catch {}
+      return 220.0; // A3 (220 Hz) default instrumental pitch center floor
+    }
+
+    function loadSavedVocalEnergyFloor() {
+      try {
+        const raw = Number(localStorage.getItem(STORAGE_KEY_VOCAL_ENERGY_FLOOR));
+        if (VOCAL_ENERGY_FLOOR_PRESETS.some((p) => Math.abs(p.db - raw) < 0.5)) return raw;
+      } catch {}
+      return -8; // -8 dB default vocal projection floor
+    }
 
     function loadSavedLanes() {
       try {
@@ -1280,6 +1716,7 @@
       filteredTracks: [],
       currentTrackId: null,
       audioSource: "full", // "full" | "vocals" | "instrumental"
+      playbackRate: 1,
       featuresStatus: "missing", // "ready" | "processing" | "missing" | "error"
       featuresMessage: "",
       beatsStatus: "missing", // "ready" | "processing" | "missing" | "error"
@@ -1302,6 +1739,10 @@
       isScrubbing: false,
       dragLaneId: null,
       hoverPct: null,
+      scorecardPinned: false,
+      pitchFloorHz: loadSavedPitchFloor(),
+      instPitchFloorHz: loadSavedInstPitchFloor(),
+      vocalEnergyFloorDb: loadSavedVocalEnergyFloor(),
     };
 
     const el = {
@@ -1312,6 +1753,9 @@
       playlistFilter: document.getElementById("playlistFilter"),
       trackTitle: document.getElementById("trackTitle"),
       trackSubtitle: document.getElementById("trackSubtitle"),
+      scorecardAnchor: document.getElementById("scorecardAnchor"),
+      scorecardTrigger: document.getElementById("scorecardTrigger"),
+      scorecardPopover: document.getElementById("scorecardPopover"),
       saveStatus: document.getElementById("saveStatus"),
       tierPills: document.getElementById("tierPills"),
       tierReadout: document.getElementById("tierReadout"),
@@ -1324,6 +1768,10 @@
       fwdBtn: document.getElementById("fwdBtn"),
       currentTimeText: document.getElementById("currentTimeText"),
       durationText: document.getElementById("durationText"),
+      speedControl: document.getElementById("speedControl"),
+      speedDownBtn: document.getElementById("speedDownBtn"),
+      speedInput: document.getElementById("speedInput"),
+      speedUpBtn: document.getElementById("speedUpBtn"),
       momentBtn: document.getElementById("momentBtn"),
       sectionBtn: document.getElementById("sectionBtn"),
       sectionBtnLabel: document.getElementById("sectionBtnLabel"),
@@ -1374,6 +1822,486 @@
       const name = NOTE_NAMES[((rounded % 12) + 12) % 12];
       const octave = Math.floor(rounded / 12) - 1;
       return `${name}${octave}`;
+    }
+
+    function midiToHz(midi) {
+      return 440 * Math.pow(2, (midi - 69) / 12);
+    }
+
+    function sortedPercentile(sorted, q) {
+      if (!sorted || sorted.length === 0) return null;
+      const idx = (sorted.length - 1) * q;
+      const lo = Math.floor(idx);
+      const hi = Math.min(sorted.length - 1, lo + 1);
+      const frac = idx - lo;
+      return sorted[lo] * (1 - frac) + sorted[hi] * frac;
+    }
+
+    /* ---------- Hidden-by-default Track Attribute Scorecard ---------- */
+
+    function setScorecardPinned(pinned) {
+      state.scorecardPinned = Boolean(pinned && state.currentTrackId);
+      el.scorecardAnchor.classList.toggle("pinned", state.scorecardPinned);
+      el.scorecardTrigger.setAttribute("aria-expanded", state.scorecardPinned ? "true" : "false");
+      renderScorecard();
+    }
+
+    function setPitchFloorHz(hz) {
+      state.pitchFloorHz = hz;
+      try {
+        localStorage.setItem(STORAGE_KEY_PITCH_FLOOR, String(hz));
+      } catch {}
+      renderScorecard();
+    }
+
+    function setInstPitchFloorHz(hz) {
+      state.instPitchFloorHz = hz;
+      try {
+        localStorage.setItem(STORAGE_KEY_INST_PITCH_FLOOR, String(hz));
+      } catch {}
+      renderScorecard();
+    }
+
+    function setVocalEnergyFloorDb(db) {
+      state.vocalEnergyFloorDb = db;
+      try {
+        localStorage.setItem(STORAGE_KEY_VOCAL_ENERGY_FLOOR, String(db));
+      } catch {}
+      renderScorecard();
+    }
+
+    function computeTrackScorecard() {
+      const f = state.features;
+      const beats = f && f.beats && Array.isArray(f.beats.beat_times) ? f.beats : null;
+      const vp = f && f.vocal_pitch && Array.isArray(f.vocal_pitch.midi) ? f.vocal_pitch : null;
+      const loud = f && f.loudness ? f.loudness : null;
+      const dur = getDuration() || (f && f.duration_s) || 0;
+
+      // 1. Neural BPM (80-130 target)
+      let bpmData = null;
+      if (beats && Number.isFinite(beats.bpm)) {
+        const bpm = Number(beats.bpm);
+        const std = Number.isFinite(beats.bpm_std) ? Number(beats.bpm_std) : null;
+        let status = "fail";
+        if (bpm >= 80 && bpm <= 130) status = "pass";
+        else if ((bpm >= 70 && bpm < 80) || (bpm > 130 && bpm <= 140)) status = "warn";
+        bpmData = { bpm, std, status };
+      }
+
+      // 2. Beat Consistency (middle of song, ignoring 15s intro / 10s outro when long enough)
+      let consistencyData = null;
+      if (beats && beats.beat_times.length >= 10) {
+        const bts = beats.beat_times;
+        const startCut = dur >= 45 ? 15 : 0;
+        const endCut = dur >= 45 ? Math.max(startCut + 10, dur - 10) : (dur || bts[bts.length - 1]);
+        const core = bts.filter((t) => t >= startCut && t <= endCut);
+        const src = core.length >= 6 ? core : bts;
+        const ibis = [];
+        for (let i = 1; i < src.length; i++) ibis.push(src[i] - src[i - 1]);
+        const valid = ibis.filter((x) => x >= 0.2 && x <= 2.0).sort((a, b) => a - b);
+        if (valid.length > 0 && ibis.length > 0) {
+          const medIbi = sortedPercentile(valid, 0.5);
+          const steadyCount = ibis.filter((x) => Math.abs(x - medIbi) <= 0.12 * medIbi).length;
+          const steadyPct = (steadyCount / ibis.length) * 100;
+          const maxGap = Math.max(...ibis);
+          let status = "fail";
+          if (steadyPct >= 90 && maxGap <= 2.5) status = "pass";
+          else if (steadyPct >= 75) status = "warn";
+          consistencyData = { steadyPct, maxGap, status };
+        }
+      }
+
+      // 3. Vocal Pitch Floor + Sustained Chorus Lift (12s windows) + Vocal Energy (% above floor)
+      let pitchData = null;
+      let liftData = null;
+      let vocalEnergyData = null;
+      let instPitchData = null;
+      const ip = f && f.instrumental_pitch && Array.isArray(f.instrumental_pitch.midi) ? f.instrumental_pitch : null;
+      const ve = f && f.vocal_energy && Array.isArray(f.vocal_energy.window_db) ? f.vocal_energy : null;
+
+      if (vp) {
+        const midis = [];
+        const hzs = [];
+        const confs = [];
+        const midiArr = vp.midi || [];
+        const hzArr = vp.hz || [];
+        const confArr = vp.confidence || [];
+        for (let i = 0; i < midiArr.length; i++) {
+          const m = midiArr[i];
+          if (m !== null && m !== undefined && Number.isFinite(m)) {
+            midis.push(m);
+            const h = hzArr[i] !== null && hzArr[i] !== undefined && Number.isFinite(hzArr[i])
+              ? hzArr[i]
+              : midiToHz(m);
+            hzs.push(h);
+            if (confArr[i] !== undefined && Number.isFinite(confArr[i])) confs.push(confArr[i]);
+          }
+        }
+        if (midis.length >= 10) {
+          const sortedM = [...midis].sort((a, b) => a - b);
+          const sortedC = [...confs].sort((a, b) => a - b);
+          const p10 = sortedPercentile(sortedM, 0.10);
+          const med = sortedPercentile(sortedM, 0.50);
+          const p90 = sortedPercentile(sortedM, 0.90);
+          const floorHz = state.pitchFloorHz;
+          const pctAbove = (hzs.filter((h) => h >= floorHz).length / hzs.length) * 100;
+
+          let pitchStatus = "fail";
+          if (pctAbove >= 70) pitchStatus = "pass";
+          else if (pctAbove >= 55) pitchStatus = "warn";
+
+          pitchData = {
+            pctAbove,
+            p10,
+            med,
+            p90,
+            floorHz,
+            voicedRatio: Number.isFinite(vp.voiced_ratio) ? vp.voiced_ratio : null,
+            status: pitchStatus,
+          };
+
+          // Sustained Chorus Lift: 12s sliding windows (step 2s) over active singing (>=40% voiced)
+          const hop = Number(vp.hop_s) || 0.025;
+          const totalDur = dur || (midiArr.length * hop);
+          const winSec = 12.0;
+          const stepSec = 2.0;
+          const winMeds = [];
+          for (let t0 = 0; t0 + winSec <= totalDur; t0 += stepSec) {
+            const i0 = Math.max(0, Math.floor(t0 / hop));
+            const i1 = Math.min(midiArr.length, Math.floor((t0 + winSec) / hop));
+            const len = i1 - i0;
+            if (len <= 0) continue;
+            const seg = [];
+            for (let k = i0; k < i1; k++) {
+              const mv = midiArr[k];
+              if (mv !== null && mv !== undefined && Number.isFinite(mv)) seg.push(mv);
+            }
+            if (seg.length >= Math.max(8, Math.floor(0.4 * len))) {
+              seg.sort((a, b) => a - b);
+              winMeds.push(sortedPercentile(seg, 0.50));
+            }
+          }
+          if (winMeds.length >= 3) {
+            winMeds.sort((a, b) => a - b);
+            const winP50 = sortedPercentile(winMeds, 0.50);
+            const winP90 = sortedPercentile(winMeds, 0.90);
+            const liftSt = winP90 - winP50;
+            let liftStatus = "fail";
+            if (liftSt >= 1.0) liftStatus = "pass";
+            else if (liftSt >= 0.5) liftStatus = "warn";
+            liftData = {
+              winP50,
+              winP90,
+              liftSt,
+              winCount: winMeds.length,
+              status: liftStatus,
+            };
+          }
+        }
+      }
+
+      // 3b. Vocal Energy (% of active 8s singing windows >= floor dB)
+      if (ve && ve.window_db.length >= 3) {
+        const dbs = ve.window_db.filter((x) => Number.isFinite(x));
+        if (dbs.length >= 3) {
+          const sortedD = [...dbs].sort((a, b) => a - b);
+          const medDb = sortedPercentile(sortedD, 0.50);
+          const p90Db = sortedPercentile(sortedD, 0.90);
+          const floorDb = state.vocalEnergyFloorDb;
+          const pctAbove = (dbs.filter((x) => x >= floorDb).length / dbs.length) * 100;
+          let status = "fail";
+          if (pctAbove >= 25) status = "pass";
+          else if (pctAbove >= 10) status = "warn";
+          vocalEnergyData = { pctAbove, medDb, p90Db, floorDb, status };
+        }
+      }
+
+      // 4. Instrumental Pitch Floor (log-frequency pitch center across 65-2000 Hz)
+      if (ip) {
+        const iMidis = [];
+        const iHzs = [];
+        const midiArr = ip.midi || [];
+        const hzArr = ip.hz || [];
+        for (let i = 0; i < midiArr.length; i++) {
+          const m = midiArr[i];
+          if (m !== null && m !== undefined && Number.isFinite(m)) {
+            iMidis.push(m);
+            const h = hzArr[i] !== null && hzArr[i] !== undefined && Number.isFinite(hzArr[i])
+              ? hzArr[i]
+              : midiToHz(m);
+            iHzs.push(h);
+          }
+        }
+        if (iMidis.length >= 10) {
+          const sortedM = [...iMidis].sort((a, b) => a - b);
+          const p10 = sortedPercentile(sortedM, 0.10);
+          const med = sortedPercentile(sortedM, 0.50);
+          const p90 = sortedPercentile(sortedM, 0.90);
+          const floorHz = state.instPitchFloorHz;
+          const pctAbove = (iHzs.filter((h) => h >= floorHz).length / iHzs.length) * 100;
+
+          let status = "fail";
+          if (pctAbove >= 70) status = "pass";
+          else if (pctAbove >= 55) status = "warn";
+
+          instPitchData = { pctAbove, p10, med, p90, floorHz, status };
+        }
+      }
+
+      return { bpmData, consistencyData, pitchData, liftData, vocalEnergyData, instPitchData };
+    }
+
+    function renderScorecard() {
+      const hasTrack = Boolean(state.currentTrackId);
+      el.scorecardTrigger.disabled = !hasTrack;
+      el.scorecardAnchor.classList.toggle("disabled", !hasTrack);
+      if (!hasTrack) {
+        el.scorecardPopover.innerHTML = "";
+        return;
+      }
+
+      const { bpmData, consistencyData, pitchData, liftData, vocalEnergyData, instPitchData } = computeTrackScorecard();
+      const floorPreset = PITCH_FLOOR_PRESETS.find((p) => Math.abs(p.hz - state.pitchFloorHz) < 1) || PITCH_FLOOR_PRESETS[0];
+      const instFloorPreset = INST_PITCH_FLOOR_PRESETS.find((p) => Math.abs(p.hz - state.instPitchFloorHz) < 1) || INST_PITCH_FLOOR_PRESETS[2];
+      const energyFloorPreset = VOCAL_ENERGY_FLOOR_PRESETS.find((p) => Math.abs(p.db - state.vocalEnergyFloorDb) < 0.5) || VOCAL_ENERGY_FLOOR_PRESETS[1];
+      const badgeChar = { pass: "✓", warn: "~", fail: "✕", tbd: "?", missing: "—" };
+      const beatsBusy = state.beatsStatus === "processing";
+      const stemsBusy = state.featuresStatus === "processing";
+
+      let measuredCount = 0;
+      let passCount = 0;
+      [bpmData, consistencyData, pitchData, liftData, vocalEnergyData, instPitchData].forEach((d) => {
+        if (d) {
+          measuredCount++;
+          if (d.status === "pass") passCount++;
+        }
+      });
+
+      const floorPillsHtml = PITCH_FLOOR_PRESETS.map((p) => `
+        <button type="button" class="sc-floor-pill ${p.label === floorPreset.label ? "active" : ""}" data-floor-hz="${p.hz}" title="Set vocal pitch floor to ${p.label} (${p.sub})">${p.label} ${p.sub}</button>
+      `).join("");
+
+      const energyFloorPillsHtml = VOCAL_ENERGY_FLOOR_PRESETS.map((p) => `
+        <button type="button" class="sc-floor-pill energy ${p.label === energyFloorPreset.label ? "active" : ""}" data-energy-floor-db="${p.db}" title="Set vocal energy projection floor to ${p.label}">${p.label}</button>
+      `).join("");
+
+      const instFloorPillsHtml = INST_PITCH_FLOOR_PRESETS.map((p) => `
+        <button type="button" class="sc-floor-pill inst ${p.label === instFloorPreset.label ? "active" : ""}" data-inst-floor-hz="${p.hz}" title="Set instrumental pitch floor to ${p.label} (${p.sub})">${p.label} ${p.sub}</button>
+      `).join("");
+
+      const tierBadge = state.trackTier
+        ? `<span class="mini-badge tier-${escapeHtml(state.trackTier)}">${escapeHtml(state.trackTier)}</span>`
+        : "";
+
+      el.scorecardPopover.innerHTML = `
+        <div class="sc-header">
+          <div class="sc-title">
+            <span>Scorecard</span>
+            ${tierBadge}
+            <span class="sc-pin-hint">${state.scorecardPinned ? "Pinned" : "Click to pin"}</span>
+          </div>
+          ${state.scorecardPinned ? `<button type="button" class="sc-close-btn" id="scCloseBtn" title="Close scorecard">×</button>` : ""}
+        </div>
+
+        <div class="sc-rows">
+          <div class="sc-row">
+            <div class="sc-row-main">
+              <div class="sc-attr-line">
+                <span class="sc-attr-name">Neural BPM</span>
+                <span class="sc-target">target 80–130</span>
+              </div>
+              <div class="sc-sub">
+                ${bpmData
+                  ? (bpmData.std !== null ? `Beat This! tempo · ±${bpmData.std.toFixed(1)} BPM` : "Beat This! tempo")
+                  : (beatsBusy ? "Tracking beats..." : "Run neural beat tracker to measure")}
+              </div>
+            </div>
+            <div class="sc-right">
+              ${bpmData
+                ? `<span class="sc-val">${bpmData.bpm.toFixed(1)}</span><span class="sc-badge ${bpmData.status}">${badgeChar[bpmData.status]}</span>`
+                : `${beatsBusy ? `<span class="sc-val muted">…</span>` : `<button type="button" class="sc-action-btn" data-sc-action="beats">Extract</button>`}<span class="sc-badge missing">—</span>`}
+            </div>
+          </div>
+
+          <div class="sc-row">
+            <div class="sc-row-main">
+              <div class="sc-attr-line">
+                <span class="sc-attr-name">Felt BPM</span>
+                <span class="sc-target">open question</span>
+              </div>
+              <div class="sc-sub">Perceived head-bob pulse &amp; prominence</div>
+            </div>
+            <div class="sc-right">
+              <span class="sc-val muted">?</span>
+              <span class="sc-badge tbd">?</span>
+            </div>
+          </div>
+
+          <div class="sc-row">
+            <div class="sc-row-main">
+              <div class="sc-attr-line">
+                <span class="sc-attr-name">Beat Consistency</span>
+                <span class="sc-target">≥ 90% steady</span>
+              </div>
+              <div class="sc-sub">
+                ${consistencyData
+                  ? `Core track steady · max mid-gap ${consistencyData.maxGap.toFixed(1)}s`
+                  : (beatsBusy ? "Tracking beats..." : "Needs neural beats (ignores intro/outro)")}
+              </div>
+            </div>
+            <div class="sc-right">
+              ${consistencyData
+                ? `<span class="sc-val">${Math.round(consistencyData.steadyPct)}%</span><span class="sc-badge ${consistencyData.status}">${badgeChar[consistencyData.status]}</span>`
+                : `<span class="sc-val muted">—</span><span class="sc-badge missing">—</span>`}
+            </div>
+          </div>
+
+          <div class="sc-row">
+            <div class="sc-row-main">
+              <div class="sc-attr-line">
+                <span class="sc-attr-name">Vocal Pitch Floor</span>
+                <span class="sc-target">≥ 70% above</span>
+              </div>
+              <div class="sc-sub">
+                ${pitchData
+                  ? `p10 ${midiToNoteName(pitchData.p10)} (${Math.round(midiToHz(pitchData.p10))}Hz) · med ${midiToNoteName(pitchData.med)} (${Math.round(midiToHz(pitchData.med))}Hz)`
+                  : (stemsBusy ? "Separating vocals & pitch..." : "Separate vocals & pitch to measure")}
+              </div>
+              <div class="sc-floor-pills">${floorPillsHtml}</div>
+            </div>
+            <div class="sc-right">
+              ${pitchData
+                ? `<span class="sc-val">${Math.round(pitchData.pctAbove)}%</span><span class="sc-badge ${pitchData.status}">${badgeChar[pitchData.status]}</span>`
+                : `${stemsBusy ? `<span class="sc-val muted">…</span>` : `<button type="button" class="sc-action-btn" data-sc-action="stems">Extract</button>`}<span class="sc-badge missing">—</span>`}
+            </div>
+          </div>
+
+          <div class="sc-row">
+            <div class="sc-row-main">
+              <div class="sc-attr-line">
+                <span class="sc-attr-name">Sustained Chorus Lift</span>
+                <span class="sc-target">12s win · ≥ +1.0 st</span>
+              </div>
+              <div class="sc-sub">
+                ${liftData
+                  ? `${midiToNoteName(liftData.winP50)} (${Math.round(midiToHz(liftData.winP50))}Hz) → ${midiToNoteName(liftData.winP90)} (${Math.round(midiToHz(liftData.winP90))}Hz)`
+                  : (stemsBusy ? "Separating vocals & pitch..." : "12s singing sections lifting above typical pitch")}
+              </div>
+            </div>
+            <div class="sc-right">
+              ${liftData
+                ? `<span class="sc-val">+${liftData.liftSt.toFixed(1)} st</span><span class="sc-badge ${liftData.status}">${badgeChar[liftData.status]}</span>`
+                : `<span class="sc-val muted">—</span><span class="sc-badge missing">—</span>`}
+            </div>
+          </div>
+
+          <div class="sc-row">
+            <div class="sc-row-main">
+              <div class="sc-attr-line">
+                <span class="sc-attr-name">Vocal Energy</span>
+                <span class="sc-target">≥ 25% above floor</span>
+              </div>
+              <div class="sc-sub">
+                ${vocalEnergyData
+                  ? `8s singing windows · med ${vocalEnergyData.medDb >= 0 ? "+" : ""}${vocalEnergyData.medDb.toFixed(1)}dB · peak ${vocalEnergyData.p90Db >= 0 ? "+" : ""}${vocalEnergyData.p90Db.toFixed(1)}dB`
+                  : (stemsBusy ? "Separating vocals & pitch..." : "Separate vocals & pitch to measure")}
+              </div>
+              <div class="sc-floor-pills">${energyFloorPillsHtml}</div>
+            </div>
+            <div class="sc-right">
+              ${vocalEnergyData
+                ? `<span class="sc-val">${Math.round(vocalEnergyData.pctAbove)}%</span><span class="sc-badge ${vocalEnergyData.status}">${badgeChar[vocalEnergyData.status]}</span>`
+                : `${stemsBusy ? `<span class="sc-val muted">…</span>` : `<button type="button" class="sc-action-btn" data-sc-action="stems">Extract</button>`}<span class="sc-badge missing">—</span>`}
+            </div>
+          </div>
+
+          <div class="sc-row">
+            <div class="sc-row-main">
+              <div class="sc-attr-line">
+                <span class="sc-attr-name">Instrumental Pitch</span>
+                <span class="sc-target">≥ 70% above</span>
+              </div>
+              <div class="sc-sub">
+                ${instPitchData
+                  ? `p10 ${midiToNoteName(instPitchData.p10)} (${Math.round(midiToHz(instPitchData.p10))}Hz) · med ${midiToNoteName(instPitchData.med)} (${Math.round(midiToHz(instPitchData.med))}Hz)`
+                  : (stemsBusy ? "Separating stems..." : "Separate vocals & pitch to measure")}
+              </div>
+              <div class="sc-floor-pills">${instFloorPillsHtml}</div>
+            </div>
+            <div class="sc-right">
+              ${instPitchData
+                ? `<span class="sc-val">${Math.round(instPitchData.pctAbove)}%</span><span class="sc-badge ${instPitchData.status}">${badgeChar[instPitchData.status]}</span>`
+                : `${stemsBusy ? `<span class="sc-val muted">…</span>` : `<button type="button" class="sc-action-btn" data-sc-action="stems">Extract</button>`}<span class="sc-badge missing">—</span>`}
+            </div>
+          </div>
+
+          <div class="sc-row">
+            <div class="sc-row-main">
+              <div class="sc-attr-line">
+                <span class="sc-attr-name">Vocal Clarity</span>
+                <span class="sc-target">open metric</span>
+              </div>
+              <div class="sc-sub">TBD — low distortion &amp; lyric intelligibility</div>
+            </div>
+            <div class="sc-right">
+              <span class="sc-val muted">?</span>
+              <span class="sc-badge tbd">?</span>
+            </div>
+          </div>
+
+          <div class="sc-row">
+            <div class="sc-row-main">
+              <div class="sc-attr-line">
+                <span class="sc-attr-name">Vocal Pacing</span>
+                <span class="sc-target">open metric</span>
+              </div>
+              <div class="sc-sub">TBD — syllable / vocal onset rate</div>
+            </div>
+            <div class="sc-right">
+              <span class="sc-val muted">?</span>
+              <span class="sc-badge tbd">?</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="sc-footer">
+          <span>${measuredCount > 0 ? `${passCount}/${measuredCount} measured in target` : "No extracted stats yet"}</span>
+          <span>3 TBD</span>
+        </div>
+      `;
+
+      const closeBtn = el.scorecardPopover.querySelector("#scCloseBtn");
+      if (closeBtn) {
+        closeBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          setScorecardPinned(false);
+        });
+      }
+      el.scorecardPopover.querySelectorAll("[data-floor-hz]").forEach((btn) => {
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          setPitchFloorHz(Number(btn.dataset.floorHz));
+        });
+      });
+      el.scorecardPopover.querySelectorAll("[data-energy-floor-db]").forEach((btn) => {
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          setVocalEnergyFloorDb(Number(btn.dataset.energyFloorDb));
+        });
+      });
+      el.scorecardPopover.querySelectorAll("[data-inst-floor-hz]").forEach((btn) => {
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          setInstPitchFloorHz(Number(btn.dataset.instFloorHz));
+        });
+      });
+      el.scorecardPopover.querySelectorAll("[data-sc-action]").forEach((btn) => {
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          if (btn.dataset.scAction === "beats") triggerBeatExtraction();
+          else if (btn.dataset.scAction === "stems") triggerStemExtraction();
+        });
+      });
     }
 
     function getDuration() {
@@ -1512,7 +2440,7 @@
       if (!b || !Array.isArray(b.beat_times) || b.beat_times.length === 0) return;
       const prev = state.lastClickTime;
       state.lastClickTime = curTime;
-      if (prev < 0 || curTime <= prev || curTime - prev > 0.25) return;
+      if (prev < 0 || curTime <= prev || curTime - prev > 0.25 * Math.max(1, state.playbackRate)) return;
 
       const beats = b.beat_times;
       const dbs = Array.isArray(b.downbeat_times) ? b.downbeat_times : [];
@@ -1671,11 +2599,71 @@
       if (!state.currentTrackId) return;
       state.trackTier = newTier;
       renderTierBar();
+      renderScorecard();
       saveAnnotationsNow();
       showToast(newTier ? `${newTier} Tier — ${TIER_INFO[newTier].short}` : "Cleared track tier");
     }
 
-    /* ---------- Audio source switching & stem extraction ---------- */
+    /* ---------- Audio source switching, playback speed & stem extraction ---------- */
+
+    const SPEED_MIN = 0.5;
+    const SPEED_MAX = 2.0;
+    const SPEED_STEP = 0.25;
+
+    function formatPlaybackRate(rate) {
+      return `${Number(rate.toFixed(2))}×`;
+    }
+
+    function applyPlaybackRate() {
+      const rate = state.playbackRate || 1;
+      el.audio.defaultPlaybackRate = rate;
+      el.audio.playbackRate = rate;
+      if ("preservesPitch" in el.audio) el.audio.preservesPitch = true;
+    }
+
+    function updateSpeedUI() {
+      const hasTrack = Boolean(state.currentTrackId);
+      const rate = state.playbackRate || 1;
+      if (document.activeElement !== el.speedInput) {
+        el.speedInput.value = formatPlaybackRate(rate);
+      }
+      el.speedInput.disabled = !hasTrack;
+      el.speedDownBtn.disabled = !hasTrack || rate <= SPEED_MIN;
+      el.speedUpBtn.disabled = !hasTrack || rate >= SPEED_MAX;
+      el.speedControl.classList.toggle("modified", Math.abs(rate - 1) > 0.001);
+    }
+
+    function setPlaybackRate(nextRate, silent = false) {
+      const parsed = Number(nextRate);
+      if (!Number.isFinite(parsed)) {
+        updateSpeedUI();
+        return;
+      }
+      const clamped = Math.max(SPEED_MIN, Math.min(SPEED_MAX, Math.round(parsed * 100) / 100));
+      state.playbackRate = clamped;
+      applyPlaybackRate();
+      updateSpeedUI();
+      if (!silent) showToast(`Playback speed: ${formatPlaybackRate(clamped)}`);
+    }
+
+    function commitSpeedInput() {
+      const raw = String(el.speedInput.value || "").replace(/[×x\s]/gi, "");
+      const parsed = Number(raw);
+      if (!raw || !Number.isFinite(parsed)) {
+        el.speedInput.value = formatPlaybackRate(state.playbackRate || 1);
+        return;
+      }
+      const next = Math.max(SPEED_MIN, Math.min(SPEED_MAX, Math.round(parsed * 100) / 100));
+      const changed = Math.abs(next - (state.playbackRate || 1)) > 0.0001;
+      setPlaybackRate(next, !changed);
+      el.speedInput.value = formatPlaybackRate(state.playbackRate);
+    }
+
+    function stepPlaybackRate(direction) {
+      const next = Math.round(((state.playbackRate || 1) + direction * SPEED_STEP) * 100) / 100;
+      const clamped = Math.max(SPEED_MIN, Math.min(SPEED_MAX, next));
+      if (clamped !== state.playbackRate) setPlaybackRate(clamped);
+    }
 
     function updateAudioSourceUI() {
       const hasTrack = Boolean(state.currentTrackId);
@@ -1720,6 +2708,7 @@
       const nextUrl = `/api/audio/${encodeURIComponent(state.currentTrackId)}?source=${encodeURIComponent(newSource)}`;
       const onMeta = () => {
         el.audio.removeEventListener("loadedmetadata", onMeta);
+        applyPlaybackRate();
         const dur = getDuration();
         if (dur > 0) el.audio.currentTime = Math.max(0, Math.min(dur, curTime));
         updatePlayhead();
@@ -1728,6 +2717,7 @@
       el.audio.addEventListener("loadedmetadata", onMeta);
       el.audio.src = nextUrl;
       el.audio.load();
+      applyPlaybackRate();
 
       const labelMap = { full: "Full Mix", vocals: "Vocals Only", instrumental: "Instrumental Only" };
       showToast(`Audio: ${labelMap[newSource]}`);
@@ -1776,6 +2766,7 @@
       if (trackMetaChanged) renderTrackList();
 
       updateAudioSourceUI();
+      renderScorecard();
       renderLanes();
       updateTimeAxis();
       updatePlayhead();
@@ -1790,6 +2781,7 @@
       const trackId = state.currentTrackId;
       state.beatsStatus = "processing";
       state.beatsMessage = "Starting Beat This! neural beat tracker...";
+      renderScorecard();
       renderLanes();
 
       try {
@@ -1825,6 +2817,7 @@
       state.featuresStatus = "processing";
       state.featuresMessage = "Starting htdemucs + neural pitch tracker...";
       updateAudioSourceUI();
+      renderScorecard();
       renderLanes();
 
       try {
@@ -1978,6 +2971,9 @@
       state.activeSectionStart = null;
       state.segmentStopAt = null;
       state.highlightedId = null;
+      state.scorecardPinned = false;
+      el.scorecardAnchor.classList.remove("pinned");
+      el.scorecardTrigger.setAttribute("aria-expanded", "false");
       updateRecordingUI();
 
       el.trackTitle.textContent = track.track_name;
@@ -2004,9 +3000,12 @@
       el.audio.pause();
       el.audio.src = audioUrl;
       el.audio.load();
+      applyPlaybackRate();
+      updateSpeedUI();
       el.playPauseLabel.textContent = "Play";
 
       renderTierBar();
+      renderScorecard();
       renderTrackList();
       renderAnnotationsList();
       updateAudioSourceUI();
@@ -3138,6 +4137,7 @@
     /* ---------- Audio & control events ---------- */
 
     el.audio.addEventListener("loadedmetadata", () => {
+      applyPlaybackRate();
       updateTimeAxis();
       renderAnnotationsInLanes();
       updatePlayhead();
@@ -3162,6 +4162,30 @@
     el.playPauseBtn.addEventListener("click", () => { el.playPauseBtn.blur(); togglePlayPause(); });
     el.backBtn.addEventListener("click", () => { el.backBtn.blur(); seekRelative(-5); });
     el.fwdBtn.addEventListener("click", () => { el.fwdBtn.blur(); seekRelative(5); });
+    el.speedDownBtn.addEventListener("click", () => { el.speedDownBtn.blur(); stepPlaybackRate(-1); });
+    el.speedUpBtn.addEventListener("click", () => { el.speedUpBtn.blur(); stepPlaybackRate(1); });
+    el.speedInput.addEventListener("focus", () => {
+      el.speedInput.value = String(Number((state.playbackRate || 1).toFixed(2)));
+      el.speedInput.select();
+    });
+    el.speedInput.addEventListener("change", () => {
+      commitSpeedInput();
+      el.speedInput.blur();
+    });
+    el.speedInput.addEventListener("blur", () => {
+      commitSpeedInput();
+    });
+    el.speedInput.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        commitSpeedInput();
+        el.speedInput.blur();
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        el.speedInput.value = formatPlaybackRate(state.playbackRate || 1);
+        el.speedInput.blur();
+      }
+    });
     el.momentBtn.addEventListener("click", () => { el.momentBtn.blur(); markMoment(); });
     el.sectionBtn.addEventListener("click", () => { el.sectionBtn.blur(); toggleSection(); });
     el.finishSectionBtn.addEventListener("click", () => { el.finishSectionBtn.blur(); toggleSection(); });
@@ -3169,6 +4193,19 @@
     el.annotateLatestBtn.addEventListener("click", () => { el.annotateLatestBtn.blur(); focusLatestAnnotation(); });
     el.prevTrackBtn.addEventListener("click", () => { el.prevTrackBtn.blur(); switchTrackByOffset(-1); });
     el.nextTrackBtn.addEventListener("click", () => { el.nextTrackBtn.blur(); switchTrackByOffset(1); });
+
+    el.scorecardTrigger.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      el.scorecardTrigger.blur();
+      if (!state.currentTrackId) return;
+      setScorecardPinned(!state.scorecardPinned);
+    });
+
+    document.addEventListener("click", (ev) => {
+      if (state.scorecardPinned && !el.scorecardAnchor.contains(ev.target)) {
+        setScorecardPinned(false);
+      }
+    });
 
     el.audioSourceSwitcher.querySelectorAll(".seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => { btn.blur(); switchAudioSource(btn.dataset.source); });
@@ -3232,6 +4269,9 @@
         if (state.activeSectionStart !== null) {
           ev.preventDefault();
           cancelActiveSection();
+        } else if (state.scorecardPinned) {
+          ev.preventDefault();
+          setScorecardPinned(false);
         }
       } else if (ev.key === "[") {
         ev.preventDefault();
@@ -3246,6 +4286,7 @@
     });
 
     renderTierBar();
+    updateSpeedUI();
     renderLanePicker();
     renderLanes();
     loadTracks();
