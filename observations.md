@@ -36,3 +36,30 @@
 - bpm by itself does not define if something is a head bop. i prefer a clearer beat with something like a drum rather than something more subtle
 - prefer a generally more consistent beat, the start can be a little lower energy but once it gets into it prefer minimal disruptions. there can be slowdown periods but they shouldnt completely change beat
 
+## 2026-12-13
+
+- refined the taste model around soft/compensatory traits rather than hard pass/fail gates — one weaker trait is fine if others carry the song (*Color Me Blue*), while stacked weaknesses sink it (*The Drive*)
+- **vocal pitch floor:** E3 (`165 Hz`) is too low to separate brighter female vocals (almost every track hits ~100%); **C4 (`262 Hz`)** cleanly separates brighter female-led pop (`76–93%` on `polo` tracks vs. `13%` on male-led *What Ifs*)
+- **BPM & beat consistency:** widened working target to **80–130 BPM** (`Beat This!` neural BPM), with **felt BPM** still an open question. beat consistency (`≥90%` steady in the core track, ignoring intro/outro) separates S/A favorites (`99–100%`) from looser/slower B-tier tracks (`60–74%`). brief pauses are fine; extended mid-song shifts aren't
+- **instrumental pitch:** figured out a major reason *Move* (D, same artist as both S-tier tracks, 102 BPM) didn't work — its instrumental pitch center (`65–2000 Hz` log centroid) sits much lower (`238 Hz`, `55% ≥ A3`) than S/A/B tracks (`343–378 Hz`, `88–98% ≥ A3`). S/A medians also clustered tightly in `343–378 Hz` (balanced bass+chords rather than dark `<330 Hz` or thin `>400 Hz`) — worth testing on more tracks
+- **deep dive on *The Drive* (D, previously 5/5 on scorecard):**
+  - testing playback speed (`0.5–2.0×`) ruled out vocal/track tempo as the root cause
+  - raw `vocal lift (med → p90)` gets fooled by rare 1s spikes on otherwise flat songs (*The Drive* hovers on D4 for ~3.5 minutes); **sustained chorus lift** (12s active singing windows, `p90 − p50`) catches this cleanly (`+0.2 st` vs. `+1.2–4.8 st` on S/A)
+  - **vocal energy** (projected/forward pop singing `1.5–4.5 kHz` vs. soft/spoken `150–800 Hz`, measured as `%` of 8s active singing windows above floor) strongly separates S/A (`33–99%` on 6/7 tracks) from soft/spoken D tracks (*The Drive*, *Illuminate*, *Dancing On The Freeway* all `0%`)
+  - ruled out raw loudness (`Mix dBFS` is a mastering/volume artifact) and raw CREPE periodicity for vocal clarity (correlated *negatively* with favorites because layered/belted pop choruses look less "pure" than bare solo voices)
+
+## 2026-12-14
+
+- **deep dive on *Side Effects* (D, 6/6 on scorecard):**
+  - first ~66 seconds (~40% of the song) have no discernable beat; its `+2.6 st` sustained chorus lift came almost entirely from the final 15s outro (`2:16`, favorite section), not recurring choruses
+  - caught a limitation in vocal energy: because it's a frequency ratio, quiet/thin vocals (*Side Effects* `1:06`) can still clear the floor without feeling big
+- **re-listening to *One of One*, *Dream About You*, *Our Someday*, and *Illusion*:**
+  - *Our Someday* (regraded D → C) and *Illusion* (C) turned out to be deceptively good energetic tracks that mainly miss sustained chorus lift (`+0.2–0.3 st`)
+  - quiet/slow verses (~25% of a track, like *Dream About You*'s intro) are totally fine — the "flip over to Spotify" trigger is recurring high-energy payoff sections, not nonstop energy
+  - *One of One* and *Dream About You* didn't feel like strained belting on re-listen, yet acoustic vocal projection (`1.5–4.5 kHz`) still jumped sharply at the exact "add to playlist" timestamps (`0:40` on *One of One*, `0:40–0:55` on *Dream About You*)
+  - vocal peaks and beat drops don't always overlap in the same window (*Dream About You* builds vocals at `0:55–1:12`, then drops the instrumental at `1:12–1:30` while vocals pull back)
+- **metric bake-off across all 21 tiered tracks:**
+  - pure percussive/drum metrics (HPSS drum share, on-beat contrast, drum uptime) and chorus loudness contrast didn't separate tiers (`rho = -0.22` to `+0.04`) — most indie-pop tracks already have drums
+  - strict same-window overlap (`drum AND vocal energy`, `rho = +0.42`) performed worse than keeping **vocal energy** (`rho = +0.48`) and **sustained chorus lift** (`rho = +0.37`) separate; their simple sum is the strongest signal so far (`rho = +0.59, p = 0.005`), and the current 6-metric scorecard correlates at `rho = +0.47 (p = 0.031)`
+- **open questions / next:** test the current 6-metric scorecard blind on fresh unannotated tracks before adding more rules; remaining untested `?` slots are **felt BPM** (true `drums` stem), **vocal clarity**, and **vocal pacing**
+
