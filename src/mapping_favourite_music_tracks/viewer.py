@@ -18,6 +18,7 @@ import pandas as pd
 from mapping_favourite_music_tracks.audio_analysis import (
     DEFAULT_FEATURES_DIR,
     DEFAULT_STEMS_DIR,
+    ensure_alt_tab_predictions,
     ensure_instrumental_pitch,
     ensure_vocal_energy,
     extract_beats_for_track,
@@ -350,6 +351,12 @@ class ViewerApp:
         if stems_ready and features and not isinstance(features.get("vocal_energy"), dict):
             try:
                 features = ensure_vocal_energy(track_id, self.stems_dir, self.features_dir) or features
+            except Exception:
+                pass
+        if stems_ready and beats_ready and features and not isinstance(features.get("alt_tab"), dict):
+            try:
+                audio_path = self.get_audio_path(track_id, source="full")
+                features = ensure_alt_tab_predictions(track_id, audio_path, self.stems_dir, self.features_dir) or features
             except Exception:
                 pass
 

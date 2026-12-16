@@ -11,7 +11,8 @@ from typing import Callable
 
 import numpy as np
 import pandas as pd
-from scipy.signal import resample_poly, stft
+from scipy.ndimage import median_filter, uniform_filter1d
+from scipy.signal import butter, resample_poly, sosfiltfilt, stft
 
 from mapping_favourite_music_tracks.ingest import (
     DEFAULT_AUDIO_DIR,
@@ -423,6 +424,449 @@ def ensure_vocal_energy(
     return payload
 
 
+def _alt_tab_sscale(val: float, lo: float, hi: float) -> float:
+    return float(np.clip((val - lo) / max(1e-6, hi - lo), 0.0, 1.0))
+
+
+def _alt_tab_tempo_groove(bpm: float | None) -> float:
+    if bpm is None or not math.isfinite(bpm) or bpm <= 0:
+        return 0.5
+    if 86.0 <= bpm <= 125.0:
+        return 1.0
+    if 73.0 <= bpm < 86.0:
+        return 0.65 + 0.35 * ((bpm - 73.0) / 13.0)
+    if 125.0 < bpm <= 145.0:
+        return 1.0 - 0.55 * ((bpm - 125.0) / 20.0)
+    if bpm < 73.0:
+        return max(0.30, 0.65 - 0.35 * ((73.0 - bpm) / 13.0))
+    return max(0.25, 0.45 - 0.20 * ((bpm - 145.0) / 20.0))
+
+
+def _alt_tab_env_at_times(sig: np.ndarray, times: np.ndarray, win_s: float, sr: int) -> np.ndarray:
+    w = max(1, int(round(win_s * sr)))
+    sq = sig.astype(np.float64) ** 2
+    cs = np.concatenate([[0.0], np.cumsum(sq)])
+    c_idx = (times * sr).astype(int)
+    i0 = np.clip(c_idx - w // 2, 0, len(sig))
+    i1 = np.clip(i0 + w, 0, len(sig))
+    cnt = np.maximum(1, i1 - i0)
+    return np.sqrt((cs[i1] - cs[i0]) / cnt + 1e-12).astype(np.float32)
+
+
+def _alt_tab_smooth_vocal_flow(
+    midi_raw: np.ndarray,
+    conf_raw: np.ndarray,
+    voc_rms_50ms: np.ndarray,
+    hop_vp: float = 0.025,
+    hop_env: float = 0.05,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    n = len(midi_raw)
+    t_vp = np.arange(n) * hop_vp
+    t_env = np.arange(len(voc_rms_50ms)) * hop_env
+    voc_25 = np.interp(t_vp, t_env, voc_rms_50ms)
+
+    v_floor = max(0.012, float(np.percentile(voc_25, 35))) if len(voc_25) else 0.012
+    m = midi_raw.copy()
+    m[(conf_raw < 0.50) | (voc_25 < v_floor)] = np.nan
+
+    for i in range(2, n - 2):
+        if math.isfinite(m[i]):
+            nb = [m[k] for k in (i - 2, i - 1, i + 1, i + 2) if math.isfinite(m[k])]
+            if len(nb) >= 2 and abs(m[i] - float(np.median(nb))) > 4.5:
+                m[i] = float(np.median(nb))
+
+    br = m.copy()
+    isn = ~np.isfinite(br)
+    i = 0
+    while i < n:
+        if isn[i]:
+            j = i
+            while j < n and isn[j]:
+                j += 1
+            if 1 <= (j - i) <= 4 and i > 0 and j < n and math.isfinite(br[i - 1]) and math.isfinite(br[j]):
+                if abs(br[j] - br[i - 1]) <= 3.0:
+                    br[i:j] = np.linspace(br[i - 1], br[j], j - i + 2)[1:-1]
+            i = j
+        else:
+            i += 1
+
+    flow_st_25 = np.zeros(n, dtype=np.float32)
+    clean_midi_25 = np.full(n, np.nan, dtype=np.float32)
+    phrase_dur_25 = np.zeros(n, dtype=np.float32)
+
+    i = 0
+    while i < n:
+        if not math.isfinite(br[i]):
+            i += 1
+            continue
+        j = i
+        while j < n and math.isfinite(br[j]):
+            j += 1
+        length = j - i
+        if length >= 14:
+            seg = uniform_filter1d(
+                median_filter(br[i:j], size=min(5, length), mode="nearest"),
+                size=min(7, length),
+                mode="nearest",
+            )
+            leaps = np.where(np.abs(np.diff(seg)) > 0.70)[0]
+            starts = np.concatenate([[0], leaps + 1])
+            ends = np.concatenate([leaps + 1, [length]])
+            for s0, e0 in zip(starts, ends):
+                slen = int(e0 - s0)
+                if slen >= 14:
+                    sub = seg[s0:e0]
+                    clean_midi_25[i + s0 : i + e0] = sub
+                    phrase_dur_25[i + s0 : i + e0] = slen * hop_vp
+                    for k in range(slen):
+                        a = max(0, k - 24)
+                        b = min(slen, k + 25)
+                        w = sub[a:b]
+                        lo_m, hi_m = float(np.min(w)), float(np.max(w))
+                        span = hi_m - lo_m
+                        if span >= 1.2:
+                            bins = np.linspace(lo_m, hi_m + 1e-4, 6)
+                            occ = float(np.mean([np.any((w >= bins[bi]) & (w < bins[bi + 1])) for bi in range(5)]))
+                            vel = np.abs(np.diff(w)) / hop_vp
+                            smooth_trav = float(np.sum(np.abs(np.diff(w))[(vel >= 2.0) & (vel <= 26.0)]))
+                            eff_st = min(span, 0.80 * smooth_trav) * occ
+                        else:
+                            eff_st = 0.0
+                        flow_st_25[i + s0 + k] = eff_st
+        elif length >= 5:
+            clean_midi_25[i:j] = median_filter(br[i:j], size=min(3, length), mode="nearest")
+            phrase_dur_25[i:j] = length * hop_vp
+        i = j
+
+    return clean_midi_25, phrase_dur_25, flow_st_25
+
+
+def _extract_alt_tab_predictions(
+    mix_mono: np.ndarray,
+    voc_mono: np.ndarray,
+    inst_mono: np.ndarray,
+    features: dict,
+    sample_rate: int = 22050,
+) -> dict[str, object]:
+    """Compute time-varying Alt-Tab probability curve and top-3 predicted notice points with confidence."""
+    sr = sample_rate
+    hop_env = 0.05
+    eval_step = 1.0
+    n = min(len(mix_mono), len(voc_mono), len(inst_mono))
+    if n < sr * 8:
+        return {"version": 1, "method": "alt_tab_6metric_v1", "step_s": eval_step, "start_s": 0.0, "track_confidence": 0.0, "curve": [], "peaks": []}
+
+    mix_mono = np.asarray(mix_mono[:n], dtype=np.float32)
+    voc_mono = np.asarray(voc_mono[:n], dtype=np.float32)
+    inst_mono = np.asarray(inst_mono[:n], dtype=np.float32)
+    dur = n / sr
+    n_env = int(dur / hop_env)
+    t_env = np.arange(n_env) * hop_env
+
+    # Perceptual loudness normalization (>120 Hz active RMS -> 0.15)
+    sos_hp = butter(2, 120, btype="highpass", fs=sr, output="sos")
+    mix_k = sosfiltfilt(sos_hp, mix_mono)
+    mix_k_env = _alt_tab_env_at_times(mix_k, t_env, 0.4, sr)
+    active = mix_k_env > (float(np.max(mix_k_env)) * 0.1)
+    ref_rms = float(np.sqrt(np.mean(mix_k_env[active] ** 2))) if active.any() else float(np.sqrt(np.mean(mix_k_env ** 2)) + 1e-6)
+    gain = 0.15 / max(ref_rms, 1e-6)
+    mix_n = mix_mono * gain
+    voc_n = voc_mono * gain
+    inst_n = inst_mono * gain
+
+    sos_kick = butter(4, [45, 155], btype="bandpass", fs=sr, output="sos")
+    sos_snare = butter(4, [200, 3200], btype="bandpass", fs=sr, output="sos")
+    sos_voc_mid = butter(4, [400, 3400], btype="bandpass", fs=sr, output="sos")
+    sos_voc_hi = butter(4, [1500, 4500], btype="bandpass", fs=sr, output="sos")
+    sos_voc_lo = butter(4, [150, 800], btype="bandpass", fs=sr, output="sos")
+
+    kick_fast = _alt_tab_env_at_times(sosfiltfilt(sos_kick, inst_n), t_env, 0.030, sr)
+    snare_fast = _alt_tab_env_at_times(sosfiltfilt(sos_snare, inst_n), t_env, 0.025, sr)
+    mix_rms = _alt_tab_env_at_times(mix_n, t_env, 0.100, sr)
+    voc_rms = _alt_tab_env_at_times(voc_n, t_env, 0.100, sr)
+    inst_mid_rms = _alt_tab_env_at_times(sosfiltfilt(sos_voc_mid, inst_n), t_env, 0.100, sr)
+    voc_mid_rms = _alt_tab_env_at_times(sosfiltfilt(sos_voc_mid, voc_n), t_env, 0.100, sr)
+    voc_hi_rms = _alt_tab_env_at_times(sosfiltfilt(sos_voc_hi, voc_n), t_env, 0.100, sr)
+    voc_lo_rms = _alt_tab_env_at_times(sosfiltfilt(sos_voc_lo, voc_n), t_env, 0.100, sr)
+
+    # Chroma for hook recurrence
+    freqs, t_stft, Z = stft(mix_n, fs=sr, nperseg=4096, noverlap=4096 - 1102)
+    mag = np.abs(Z)
+    valid_f = (freqs >= 65.0) & (freqs <= 2100.0)
+    f_v = freqs[valid_f]
+    m_v = mag[valid_f, :]
+    pcs = np.mod(np.round(69.0 + 12.0 * np.log2(f_v / 440.0)).astype(int), 12)
+    chroma_raw = np.zeros((12, mag.shape[1]), dtype=np.float32)
+    for pc in range(12):
+        mask = pcs == pc
+        if mask.any():
+            chroma_raw[pc] = m_v[mask, :].sum(axis=0)
+    chroma = np.zeros((12, n_env), dtype=np.float32)
+    for pc in range(12):
+        chroma[pc] = np.interp(t_env, t_stft, chroma_raw[pc])
+    chroma /= np.linalg.norm(chroma, axis=0, keepdims=True) + 1e-8
+
+    mix_db = 20.0 * np.log10(mix_rms + 1e-5)
+    voc_db = 20.0 * np.log10(voc_rms + 1e-5)
+    kick_db = 20.0 * np.log10(kick_fast + 1e-5)
+    snare_db = 20.0 * np.log10(snare_fast + 1e-5)
+    proj_db = 20.0 * np.log10((voc_hi_rms + 1e-5) / (voc_lo_rms + 1e-5))
+    snr_db = 20.0 * np.log10((voc_mid_rms + 1e-5) / (inst_mid_rms + 1e-5))
+
+    beats_dict = features.get("beats") or {}
+    beat_times = np.array(beats_dict.get("beat_times") or [], dtype=float)
+    beat_conf = np.array(beats_dict.get("beat_confidence") or [], dtype=float)
+    bpm = beats_dict.get("bpm")
+    t_groove = _alt_tab_tempo_groove(float(bpm) if bpm is not None else None)
+
+    ibis = np.diff(beat_times) if len(beat_times) >= 2 else np.array([0.5])
+    valid_ibis = ibis[(ibis >= 0.2) & (ibis <= 2.0)]
+    med_ibi = float(np.median(valid_ibis)) if valid_ibis.size else 0.5
+    beat_impact = np.zeros(len(beat_times), dtype=np.float32)
+    for bi, bt in enumerate(beat_times):
+        ibi = float(ibis[bi]) if bi < len(ibis) else med_ibi
+        if not (0.22 <= ibi <= 1.6):
+            continue
+        on_m = (t_env >= bt - 0.05) & (t_env <= bt + 0.06)
+        off_m = (t_env >= bt + 0.35 * ibi) & (t_env <= bt + 0.70 * ibi)
+        if not (on_m.any() and off_m.any()):
+            continue
+        k_on_db = float(np.max(kick_db[on_m]))
+        k_off_db = float(np.median(kick_db[off_m]))
+        s_on_db = float(np.max(snare_db[on_m]))
+        s_off_db = float(np.median(snare_db[off_m]))
+        k_lvl = _alt_tab_sscale(k_on_db, -17.0, -6.5)
+        s_lvl = _alt_tab_sscale(s_on_db, -24.5, -17.0)
+        mod_depth = _alt_tab_sscale(0.5 * max(0.0, k_on_db - k_off_db) + 0.5 * max(0.0, s_on_db - s_off_db), 2.5, 10.0)
+        conf = float(beat_conf[bi]) if bi < len(beat_conf) else 0.8
+        beat_impact[bi] = (0.52 * k_lvl + 0.48 * s_lvl) * (0.25 + 0.75 * mod_depth) * (0.4 + 0.6 * conf)
+
+    vp = features.get("vocal_pitch") or {}
+    hop_vp = float(vp.get("hop_s", 0.025))
+    midi_raw = np.array([np.nan if x is None else float(x) for x in (vp.get("midi") or [])], dtype=float)
+    conf_raw = np.array(vp.get("confidence") or np.ones(len(midi_raw)), dtype=float)
+    clean_midi, phrase_dur, flow_st = _alt_tab_smooth_vocal_flow(midi_raw, conf_raw, voc_rms, hop_vp=hop_vp, hop_env=hop_env)
+    t_vp = np.arange(len(midi_raw)) * hop_vp
+
+    win_meds = []
+    for t0 in np.arange(0.0, max(1.0, dur - 10.0), 2.0):
+        wm = (t_vp >= t0) & (t_vp < t0 + 10.0)
+        sub = clean_midi[wm]
+        v = np.isfinite(sub)
+        if v.sum() >= 0.35 * max(1, int(wm.sum())):
+            win_meds.append(float(np.median(sub[v])))
+    track_win_p50 = float(np.median(win_meds)) if len(win_meds) >= 3 else 62.0
+
+    all_voiced = clean_midi[np.isfinite(clean_midi)]
+    track_voc_p85 = float(np.percentile(voc_db, 85)) if len(voc_db) else -18.0
+    track_mix_p90 = float(np.percentile(mix_db, 90)) if len(mix_db) else -10.0
+    track_mix_p25 = float(np.percentile(mix_db, 25)) if len(mix_db) else -18.0
+
+    ip = features.get("instrumental_pitch") or {}
+    ip_hz = np.array([np.nan if x is None else float(x) for x in (ip.get("hz") or [])], dtype=float)
+    ip_hop = float(ip.get("hop_s", 1024 / 22050))
+    t_ip = np.arange(len(ip_hz)) * ip_hop
+    valid_ip = ip_hz[np.isfinite(ip_hz)]
+    global_ip_med = float(np.median(valid_ip)) if valid_ip.size else 350.0
+    global_ip_a3 = float(np.mean(valid_ip >= 220.0)) if valid_ip.size else 0.85
+
+    start_s = 6.0
+    end_s = max(start_s + 2.0, dur - 10.0)
+    eval_times = np.arange(start_s, end_s, eval_step)
+    n_eval = len(eval_times)
+
+    c_emb = np.zeros((n_eval, 12), dtype=np.float32)
+    for idx, t in enumerate(eval_times):
+        cm = (t_env >= max(0.0, t - 3.0)) & (t_env < min(dur, t + 3.0))
+        if cm.any():
+            v = chroma[:, cm].mean(axis=1)
+            c_emb[idx] = v / (float(np.linalg.norm(v)) + 1e-8)
+    sim_mat = c_emb @ c_emb.T
+
+    m_beat = np.zeros(n_eval, dtype=np.float32)
+    m_flow = np.zeros(n_eval, dtype=np.float32)
+    m_proj = np.zeros(n_eval, dtype=np.float32)
+    m_soar = np.zeros(n_eval, dtype=np.float32)
+    m_drop = np.zeros(n_eval, dtype=np.float32)
+    m_found = np.zeros(n_eval, dtype=np.float32)
+
+    for idx, t in enumerate(eval_times):
+        em_sust = (t_env >= max(0.0, t - 7.5)) & (t_env < min(dur, t + 1.5))
+        vm_sust = (t_vp >= max(0.0, t - 7.5)) & (t_vp < min(dur, t + 1.5))
+        em_now = (t_env >= max(0.0, t - 0.5)) & (t_env < min(dur, t + 3.0))
+        vm_now = (t_vp >= max(0.0, t - 0.5)) & (t_vp < min(dur, t + 3.0))
+        if not (em_now.any() and vm_now.any()):
+            continue
+
+        bm = (beat_times >= t - 0.5) & (beat_times < t + 3.5)
+        if int(bm.sum()) >= 3:
+            b_sub = beat_times[bm]
+            ib = np.diff(b_sub)
+            mi = float(np.median(ib)) if ib.size else 0.5
+            steady = float(np.mean(np.abs(ib - mi) <= 0.14 * mi)) if ib.size else 1.0
+            m_beat[idx] = float(np.percentile(beat_impact[bm], 70)) * (0.35 + 0.65 * steady) * t_groove
+
+        v_sust = clean_midi[vm_sust]
+        v_now = clean_midi[vm_now]
+        voiced_sust = np.isfinite(v_sust)
+        voiced_now = np.isfinite(v_now)
+        vf_sust = float(np.mean(voiced_sust))
+        vf_now = float(np.mean(voiced_now))
+
+        if int(voiced_sust.sum()) >= 16 and int(voiced_now.sum()) >= 6:
+            fl_vals = flow_st[vm_sust][voiced_sust]
+            mean_fl = float(np.mean(fl_vals))
+            glide_share_25 = float(np.mean(fl_vals >= 2.4))
+            med_pd = float(np.median(phrase_dur[vm_sust][voiced_sust]))
+            flow_raw = (
+                0.45 * _alt_tab_sscale(mean_fl, 0.75, 3.60)
+                + 0.35 * _alt_tab_sscale(glide_share_25, 0.10, 0.70)
+                + 0.20 * _alt_tab_sscale(med_pd, 0.45, 1.35)
+            )
+            m_flow[idx] = flow_raw * _alt_tab_sscale(0.5 * vf_sust + 0.5 * vf_now, 0.30, 0.72)
+
+            win_med_m = float(np.median(v_sust[voiced_sust]))
+            soar_st = max(0.0, win_med_m - track_win_p50)
+            m_soar[idx] = _alt_tab_sscale(soar_st, 0.4, 3.8) * _alt_tab_sscale(vf_sust, 0.35, 0.70)
+
+        act_voc = em_sust & (voc_db >= max(-25.0, track_voc_p85 - 7.5))
+        if int(act_voc.sum()) >= 10 and vf_now >= 0.22:
+            p_med = float(np.percentile(proj_db[act_voc], 65))
+            v_loud = _alt_tab_sscale(float(np.percentile(voc_db[act_voc], 75)), -24.5, -16.5)
+            not_buried = _alt_tab_sscale(float(np.median(snr_db[act_voc])), -3.0, +4.0)
+            m_proj[idx] = _alt_tab_sscale(p_med, -8.0, +0.5) * (0.35 + 0.65 * v_loud) * not_buried
+
+        cur_mix = float(np.mean(mix_db[em_now]))
+        cur_kick = float(np.percentile(kick_db[em_now], 80))
+        pre_m = (t_env >= max(0.0, t - 5.0)) & (t_env < max(0.5, t - 0.5))
+        if int(pre_m.sum()) >= 10:
+            pre_mix_min = float(np.percentile(mix_db[pre_m], 20))
+            pre_kick_min = float(np.percentile(kick_db[pre_m], 25))
+        else:
+            pre_mix_min, pre_kick_min = cur_mix, cur_kick
+        mix_jump = max(0.0, cur_mix - pre_mix_min)
+        kick_jump = max(0.0, cur_kick - pre_kick_min)
+        fullness = _alt_tab_sscale(cur_mix, track_mix_p25, track_mix_p90)
+        dyn_span = _alt_tab_sscale(track_mix_p90 - track_mix_p25, 3.8, 9.5)
+        drop_shock = max(_alt_tab_sscale(mix_jump, 2.0, 8.5), _alt_tab_sscale(kick_jump, 5.0, 18.0) * fullness)
+        m_drop[idx] = 0.35 * fullness * dyn_span + 0.65 * drop_shock * fullness
+
+        v_ref = v_sust[voiced_sust] if int(voiced_sust.sum()) >= 8 else (all_voiced if all_voiced.size else np.array([60.0]))
+        pct_c4 = float(np.mean(v_ref >= 59.5))
+        p80_m = float(np.percentile(v_ref, 80))
+        voc_pitch_ok = 0.55 * _alt_tab_sscale(pct_c4, 0.45, 0.80) + 0.45 * _alt_tab_sscale(p80_m, 61.5, 65.5)
+
+        im = (t_ip >= max(0.0, t - 3.0)) & (t_ip < min(dur, t + 3.0))
+        loc_ip = ip_hz[im][np.isfinite(ip_hz[im])] if im.any() else np.array([])
+        med_hz = 0.5 * (float(np.median(loc_ip)) if len(loc_ip) >= 4 else global_ip_med) + 0.5 * global_ip_med
+        if 315.0 <= med_hz <= 410.0:
+            inst_ok = 1.0
+        elif 235.0 <= med_hz < 315.0:
+            inst_ok = (med_hz - 235.0) / 80.0
+        elif 410.0 < med_hz <= 520.0:
+            inst_ok = 1.0 - 0.45 * ((med_hz - 410.0) / 110.0)
+        else:
+            inst_ok = 0.05
+        inst_ok = 0.65 * inst_ok + 0.35 * _alt_tab_sscale(global_ip_a3, 0.55, 0.88)
+
+        far = np.abs(eval_times - t) >= 16.0
+        hook_rec = _alt_tab_sscale(float(np.percentile(sim_mat[idx, far], 90)), 0.74, 0.95) if far.any() else 0.5
+        m_found[idx] = (voc_pitch_ok * inst_ok) * (0.78 + 0.22 * hook_rec)
+
+    gate = 0.12 + 0.88 * (m_found ** 1.15)
+    sustained = 0.24 * m_beat + 0.26 * m_flow + 0.28 * m_proj + 0.22 * m_soar
+    drop_boost = 0.34 * m_drop * (0.52 * m_beat + 0.28 * m_proj + 0.20 * m_flow)
+    raw_salience = gate * (0.80 * sustained + drop_boost)
+    sm_salience = uniform_filter1d(raw_salience, size=3, mode="nearest") if n_eval >= 3 else raw_salience
+
+    # Calibrated logistic mapping (from 21-track LOOCV calibration): sigmoid(8.87 * salience - 3.01)
+    def salience_to_prob(val: float) -> float:
+        return float(1.0 / (1.0 + math.exp(-max(-20.0, min(20.0, 8.87 * val - 3.01)))))
+
+    prob_curve = [round(salience_to_prob(float(v)), 3) for v in sm_salience]
+
+    order = np.argsort(sm_salience)[::-1]
+    peaks: list[dict[str, object]] = []
+    min_sep = 14.0
+    for i in order:
+        t = float(eval_times[i])
+        if all(abs(t - float(p["time_s"])) >= min_sep for p in peaks):
+            thr = 0.85 * float(sm_salience[i])
+            l = int(i)
+            while l > 0 and float(sm_salience[l - 1]) >= thr and (t - float(eval_times[l - 1])) <= 4.0:
+                l -= 1
+            r = int(i)
+            while r + 1 < n_eval and float(sm_salience[r + 1]) >= thr and (float(eval_times[r + 1]) - t) <= 4.0:
+                r += 1
+            sal = float(sm_salience[i])
+            drivers = sorted(
+                [
+                    ("Beat", float(m_beat[i])),
+                    ("Flow", float(m_flow[i])),
+                    ("Proj", float(m_proj[i])),
+                    ("Soar", float(m_soar[i])),
+                    ("Drop", float(m_drop[i])),
+                ],
+                key=lambda kv: kv[1],
+                reverse=True,
+            )
+            peaks.append(
+                {
+                    "rank": len(peaks) + 1,
+                    "time_s": round(t, 1),
+                    "window_start_s": round(max(0.0, float(eval_times[l]) - 1.0), 1),
+                    "window_end_s": round(min(dur, float(eval_times[r]) + 2.0), 1),
+                    "confidence": round(salience_to_prob(sal), 3),
+                    "salience": round(sal, 4),
+                    "drivers": [drivers[0][0], drivers[1][0]],
+                }
+            )
+            if len(peaks) == 3:
+                break
+
+    track_sal = float(np.mean([float(p["salience"]) for p in peaks])) if peaks else 0.0
+    return {
+        "version": 1,
+        "method": "alt_tab_6metric_v1",
+        "step_s": eval_step,
+        "start_s": start_s,
+        "track_confidence": round(salience_to_prob(track_sal), 3),
+        "curve": prob_curve,
+        "peaks": peaks,
+    }
+
+
+def ensure_alt_tab_predictions(
+    track_id: str,
+    audio_path: Path | None = None,
+    stems_dir: Path = DEFAULT_STEMS_DIR,
+    features_dir: Path = DEFAULT_FEATURES_DIR,
+) -> dict | None:
+    """Compute and cache alt_tab predictions from existing mix + stems + features if missing."""
+    existing = load_track_features(track_id, features_dir)
+    if not existing:
+        return None
+    if isinstance(existing.get("alt_tab"), dict) and isinstance(existing["alt_tab"].get("peaks"), list):
+        return existing
+    if not (isinstance(existing.get("vocal_pitch"), dict) and isinstance(existing.get("beats"), dict)):
+        return existing
+    stems = get_stem_paths(track_id, stems_dir)
+    if not (stems["vocals"].exists() and stems["instrumental"].exists()):
+        return existing
+    if audio_path is None:
+        audio_path = DEFAULT_AUDIO_DIR / f"{track_id}.opus"
+    if not audio_path.exists():
+        return existing
+    sr = 22050
+    mix_mono = np.mean(_decode_audio_stereo(audio_path, sample_rate=sr), axis=0)
+    voc_mono = np.mean(_decode_audio_stereo(stems["vocals"], sample_rate=sr), axis=0)
+    inst_mono = np.mean(_decode_audio_stereo(stems["instrumental"], sample_rate=sr), axis=0)
+    alt_tab = _extract_alt_tab_predictions(mix_mono, voc_mono, inst_mono, existing, sample_rate=sr)
+    payload = {**existing, "alt_tab": alt_tab}
+    _save_features_payload(payload, track_id, features_dir)
+    return payload
+
+
 def _extract_beats_beat_this(
     audio: np.ndarray,
     sample_rate: int = BEAT_THIS_SR,
@@ -703,6 +1147,13 @@ def separate_and_analyze_track(
         "instrumental_pitch": instrumental_pitch,
         "beats": beats,
     }
+
+    report("Predicting Alt-Tab moments...")
+    g = math.gcd(22050, DEMUCS_SR)
+    mix_22k = resample_poly(np.mean(mix_stereo, axis=0), 22050 // g, DEMUCS_SR // g).astype(np.float32, copy=False)
+    voc_22k = resample_poly(np.mean(vocals_stereo, axis=0), 22050 // g, DEMUCS_SR // g).astype(np.float32, copy=False)
+    inst_22k = resample_poly(np.mean(instrumental_stereo, axis=0), 22050 // g, DEMUCS_SR // g).astype(np.float32, copy=False)
+    payload["alt_tab"] = _extract_alt_tab_predictions(mix_22k, voc_22k, inst_22k, payload, sample_rate=22050)
 
     _save_features_payload(payload, track_id, features_dir)
 
