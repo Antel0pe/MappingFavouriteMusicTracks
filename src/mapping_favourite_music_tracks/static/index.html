@@ -1043,6 +1043,7 @@
 
     .lane-body.kind-waveform { height: 80px; }
     .lane-body.kind-beats { height: 64px; }
+    .lane-body.kind-alt_tab { height: 72px; }
     .lane-body.kind-pitch { height: 112px; }
     .lane-body.kind-annotations { height: 54px; }
 
@@ -1598,6 +1599,17 @@
         requiresBeats: true,
         dotColor: "#f59e0b",
       },
+      "full:alt_tab": {
+        id: "full:alt_tab",
+        source: "full",
+        view: "alt_tab",
+        viewLabel: "Alt-Tab Predictions",
+        title: "Full Track · Alt-Tab Predictions",
+        kind: "alt_tab",
+        requiresStems: true,
+        requiresBeats: true,
+        dotColor: "#38bdf8",
+      },
       "vocals:loudness": {
         id: "vocals:loudness",
         source: "vocals",
@@ -1644,8 +1656,8 @@
       },
     };
 
-    const DEFAULT_LANES = ["full:loudness", "full:beats", "vocals:pitch", "annotations:marks"];
-    const STORAGE_KEY_LANES = "mfmt_lanes_v3";
+    const DEFAULT_LANES = ["full:loudness", "full:beats", "full:alt_tab", "vocals:pitch", "annotations:marks"];
+    const STORAGE_KEY_LANES = "mfmt_lanes_v4";
     const STORAGE_KEY_PITCH_FLOOR = "mfmt_pitch_floor_hz_v1";
     const STORAGE_KEY_INST_PITCH_FLOOR = "mfmt_inst_pitch_floor_hz_v1";
     const STORAGE_KEY_VOCAL_ENERGY_FLOOR = "mfmt_vocal_energy_floor_db_v1";
@@ -3208,7 +3220,7 @@
         body.className = `lane-body kind-${def.kind}`;
         body.dataset.laneId = laneId;
 
-        if (def.kind === "waveform" || def.kind === "pitch" || def.kind === "beats") {
+        if (def.kind === "waveform" || def.kind === "pitch" || def.kind === "beats" || def.kind === "alt_tab") {
           const canvas = document.createElement("canvas");
           canvas.className = "lane-canvas";
           canvas.dataset.canvasFor = laneId;
@@ -3289,6 +3301,25 @@
       updateLaneMetadataLabels();
     }
 
+    function getAltTabSampleAtTime(sec) {
+      const at = state.features && state.features.alt_tab;
+      if (!at || !Array.isArray(at.curve) || at.curve.length === 0) return null;
+      const start = Number(at.start_s) || 0;
+      const step = Number(at.step_s) || 1.0;
+      const idx = Math.round((sec - start) / step);
+      const prob = (idx >= 0 && idx < at.curve.length) ? Number(at.curve[idx]) : null;
+      let nearPeak = null;
+      if (Array.isArray(at.peaks)) {
+        for (const p of at.peaks) {
+          if (sec >= (p.window_start_s ?? p.time_s - 2) && sec <= (p.window_end_s ?? p.time_s + 2)) {
+            nearPeak = p;
+            break;
+          }
+        }
+      }
+      return { prob, nearPeak };
+    }
+
     function getPitchSampleAtTime(sec) {
       const vp = state.features && state.features.vocal_pitch;
       if (!vp || !Array.isArray(vp.midi) || vp.midi.length === 0) return null;
@@ -3324,6 +3355,20 @@
           }
         } else {
           pitchMeta.textContent = "htdemucs + torchcrepe";
+        }
+      }
+
+      const altTabMeta = el.lanesContainer.querySelector('[data-meta-for="full:alt_tab"]');
+      if (altTabMeta) {
+        const at = state.features && state.features.alt_tab;
+        if (at && Array.isArray(at.peaks) && at.peaks.length > 0) {
+          const trackPct = Math.round((Number(at.track_confidence) || 0) * 100);
+          const peakSummary = at.peaks
+            .map((p) => `#${p.rank} ${fmtTime(p.time_s, false)} (${Math.round((Number(p.confidence) || 0) * 100)}%)`)
+            .join(" · ");
+          altTabMeta.textContent = `Track ${trackPct}% · ${peakSummary}`;
+        } else {
+          altTabMeta.textContent = "Needs stems + neural beats";
         }
       }
 
@@ -3374,6 +3419,8 @@
           drawPitchCanvas(canvas);
         } else if (def.kind === "beats") {
           drawBeatsCanvas(canvas);
+        } else if (def.kind === "alt_tab") {
+          drawAltTabCanvas(canvas);
         }
       });
     }
@@ -3532,6 +3579,144 @@
       ctx.textBaseline = "bottom";
       ctx.fillStyle = "rgba(148, 163, 184, 0.65)";
       ctx.fillText("tall = downbeat (1) · short = beat", 6, h - 1);
+    }
+
+    function drawAltTabCanvas(canvas) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+
+      const w = rect.width;
+      const h = rect.height;
+      const win = getVisibleWindow();
+
+      ctx.clearRect(0, 0, w, h);
+      drawSectionShading(ctx, w, h, win);
+      drawBeatGridOverlay(ctx, w, h, win);
+
+      const at = state.features && state.features.alt_tab;
+      if (!at || !Array.isArray(at.curve) || at.curve.length === 0 || win.span <= 0) return;
+
+      const padTop = 18;
+      const padBottom = 8;
+      const plotH = Math.max(10, h - padTop - padBottom);
+      const xForTime = (t) => ((t - win.start) / win.span) * w;
+      const yForProb = (p) => padTop + (1 - Math.max(0, Math.min(1, p))) * plotH;
+
+      // Subtle 50% horizontal guide
+      const y50 = yForProb(0.5);
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 4]);
+      ctx.beginPath();
+      ctx.moveTo(0, y50);
+      ctx.lineTo(w, y50);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Highlight shaded notice windows for Top-3 predicted moments
+      const peaks = Array.isArray(at.peaks) ? at.peaks : [];
+      const confColor = (c) => {
+        if (c >= 0.70) return { fg: "#34d399", bg: "rgba(52, 211, 153, 0.16)", border: "rgba(52, 211, 153, 0.65)" };
+        if (c >= 0.45) return { fg: "#fbbf24", bg: "rgba(251, 191, 36, 0.14)", border: "rgba(251, 191, 36, 0.60)" };
+        return { fg: "#94a3b8", bg: "rgba(148, 163, 184, 0.11)", border: "rgba(148, 163, 184, 0.45)" };
+      };
+
+      for (const p of peaks) {
+        const ws = Number(p.window_start_s ?? p.time_s - 2);
+        const we = Number(p.window_end_s ?? p.time_s + 2);
+        if (we < win.start || ws > win.end) continue;
+        const x0 = Math.max(0, xForTime(ws));
+        const x1 = Math.min(w, xForTime(we));
+        const col = confColor(Number(p.confidence) || 0);
+        ctx.fillStyle = col.bg;
+        ctx.fillRect(x0, 0, Math.max(2, x1 - x0), h);
+      }
+
+      // Draw continuous Alt-Tab probability curve
+      const startS = Number(at.start_s) || 0;
+      const stepS = Number(at.step_s) || 1.0;
+      const curve = at.curve;
+      const pts = [];
+      for (let i = 0; i < curve.length; i++) {
+        const t = startS + i * stepS;
+        if (t < win.start - stepS || t > win.end + stepS) continue;
+        pts.push([xForTime(t), yForProb(Number(curve[i]) || 0)]);
+      }
+
+      if (pts.length >= 2) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], h - padBottom);
+        for (const [x, y] of pts) ctx.lineTo(x, y);
+        ctx.lineTo(pts[pts.length - 1][0], h - padBottom);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+
+      // Draw Top-3 predicted pins + confidence pill badges
+      ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+      for (const p of peaks) {
+        const t = Number(p.time_s);
+        if (!Number.isFinite(t) || t < win.start || t > win.end) continue;
+        const conf = Number(p.confidence) || 0;
+        const col = confColor(conf);
+        const x = xForTime(t);
+        const y = yForProb(conf);
+
+        // Vertical pin line
+        ctx.strokeStyle = col.border;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x, 15);
+        ctx.lineTo(x, h - padBottom);
+        ctx.stroke();
+
+        // Point dot on curve
+        ctx.fillStyle = col.fg;
+        ctx.beginPath();
+        ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Pill badge at top of pin: "#1 91%"
+        const label = `#${p.rank} ${Math.round(conf * 100)}%`;
+        const tw = ctx.measureText(label).width;
+        const pillW = tw + 8;
+        const pillH = 14;
+        const px = Math.max(2, Math.min(w - pillW - 2, x - pillW / 2));
+        const py = 2;
+
+        ctx.fillStyle = "#0f172a";
+        ctx.strokeStyle = col.border;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(px, py, pillW, pillH, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = col.fg;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, px + pillW / 2, py + pillH / 2 + 0.5);
+      }
+
+      // Subtle 50% scale label on left edge
+      ctx.font = "600 9px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "bottom";
+      ctx.fillStyle = "rgba(148, 163, 184, 0.55)";
+      ctx.fillText("50%", 4, y50 - 2);
     }
 
     function drawWaveformCanvas(canvas, def) {
@@ -3849,6 +4034,15 @@
               const kind = bi.isDownbeat ? "Downbeat 1" : `Beat ${bi.beatInBar}`;
               const barStr = bi.barNum > 0 ? `Bar ${bi.barNum} · ` : "";
               label += ` · ${barStr}${kind} (${bi.localBpm} BPM)`;
+            }
+          } else if (lid === "full:alt_tab") {
+            const sample = getAltTabSampleAtTime(t);
+            if (sample) {
+              if (sample.prob !== null) label += ` · ${Math.round(sample.prob * 100)}% Alt-Tab`;
+              if (sample.nearPeak) {
+                const drv = Array.isArray(sample.nearPeak.drivers) ? ` · ${sample.nearPeak.drivers.join("+")}` : "";
+                label += ` (#${sample.nearPeak.rank}${drv})`;
+              }
             }
           }
           badge.style.display = "block";
