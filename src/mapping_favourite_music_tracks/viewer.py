@@ -34,6 +34,11 @@ from mapping_favourite_music_tracks.ingest import (
     DEFAULT_DATA_DIR,
     DEFAULT_MANIFEST_PATH,
 )
+from mapping_favourite_music_tracks.wave_lab import (
+    DEFAULT_NUM_POINTS,
+    inspect_section,
+    render_section_wav,
+)
 
 DEFAULT_ANNOTATIONS_PATH = DEFAULT_DATA_DIR / "annotations.json"
 STATIC_DIR = Path(__file__).parent / "static"
@@ -296,6 +301,43 @@ def _safe_float(val: object) -> float | None:
         return None
 
 
+def _sanitize_wave_lab_payload(raw: dict) -> dict[str, object]:
+    """Validate and normalize saved Wave Lab section experiment settings."""
+    def _num(key: str, default: float, lo: float, hi: float) -> float:
+        try:
+            v = float(raw.get(key, default))
+        except (TypeError, ValueError):
+            v = default
+        return round(max(lo, min(hi, v)), 3)
+
+    def _arr(key: str, lo: float, hi: float) -> list[float]:
+        vals = raw.get(key)
+        if not isinstance(vals, list):
+            return []
+        out: list[float] = []
+        for x in vals[:32]:
+            try:
+                out.append(round(max(lo, min(hi, float(x))), 3))
+            except (TypeError, ValueError):
+                out.append(0.0)
+        return out
+
+    return {
+        "vocal_gain_db": _num("vocal_gain_db", 0.0, -18.0, 15.0),
+        "inst_gain_db": _num("inst_gain_db", 0.0, -36.0, 12.0),
+        "compression": _num("compression", 0.0, 0.0, 1.0),
+        "gain_deltas_db": _arr("gain_deltas_db", -15.0, 15.0),
+        "pitch_semitones": _num("pitch_semitones", 0.0, -12.0, 12.0),
+        "pitch_deltas_st": _arr("pitch_deltas_st", -12.0, 12.0),
+        "formant_semitones": _num("formant_semitones", 0.0, -6.0, 6.0),
+        "effort": _num("effort", 0.0, -1.0, 1.0),
+        "consonants": _num("consonants", 0.0, -1.0, 1.0),
+        "air": _num("air", 0.0, -1.0, 1.0),
+        "takeaway": str(raw.get("takeaway", ""))[:500],
+        "updated_at": str(raw.get("updated_at", ""))[:64],
+    }
+
+
 class ViewerApp:
     """Shared state for the local viewer HTTP server."""
 
@@ -548,16 +590,18 @@ class ViewerApp:
                     end = float(item.get("end", start))
                     if end < start:
                         start, end = end, start
-                    cleaned_items.append(
-                        {
-                            "id": str(item.get("id", "")),
-                            "type": "section",
-                            "start": round(start, 3),
-                            "end": round(end, 3),
-                            "note": str(item.get("note", "")),
-                            "created_at": str(item.get("created_at", "")),
-                        }
-                    )
+                    sec_obj: dict[str, object] = {
+                        "id": str(item.get("id", "")),
+                        "type": "section",
+                        "start": round(start, 3),
+                        "end": round(end, 3),
+                        "note": str(item.get("note", "")),
+                        "created_at": str(item.get("created_at", "")),
+                    }
+                    raw_lab = item.get("wave_lab")
+                    if isinstance(raw_lab, dict):
+                        sec_obj["wave_lab"] = _sanitize_wave_lab_payload(raw_lab)
+                    cleaned_items.append(sec_obj)
 
             tracks_dict[track_id] = {
                 "track_name": meta.get("track_name", ""),
@@ -700,6 +744,46 @@ def make_handler(app: ViewerApp) -> type[BaseHTTPRequestHandler]:
                 self._send_json(app.get_features_status(track_id))
                 return
 
+            if path.startswith("/api/wave-lab/"):
+                track_id = unquote(path.removeprefix("/api/wave-lab/"))
+                if not _SAFE_ID_RE.fullmatch(track_id):
+                    self._send_json({"error": "Invalid track id"}, HTTPStatus.BAD_REQUEST)
+                    return
+                qs = parse_qs(parsed.query)
+                try:
+                    start_s = float((qs.get("start") or ["0"])[0])
+                    end_s = float((qs.get("end") or ["10"])[0])
+                    num_points = int((qs.get("points") or [str(DEFAULT_NUM_POINTS)])[0])
+                except ValueError:
+                    self._send_json({"error": "Invalid start/end/points query params"}, HTTPStatus.BAD_REQUEST)
+                    return
+                if end_s <= start_s:
+                    end_s = start_s + 1.0
+                if end_s - start_s > 60.0:
+                    end_s = start_s + 60.0
+                vocals_path = app.get_audio_path(track_id, source="vocals")
+                inst_path = app.get_audio_path(track_id, source="instrumental")
+                if not vocals_path or not inst_path:
+                    self._send_json(
+                        {"error": "Vocals and instrumental stems are required", "needs_stems": True},
+                        HTTPStatus.CONFLICT,
+                    )
+                    return
+                try:
+                    feats = load_track_features(track_id, app.features_dir)
+                    payload = inspect_section(
+                        vocals_path=vocals_path,
+                        instrumental_path=inst_path,
+                        start_s=start_s,
+                        end_s=end_s,
+                        features=feats,
+                        num_points=num_points,
+                    )
+                    self._send_json(payload)
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
             if path.startswith("/api/audio/"):
                 track_id = unquote(path.removeprefix("/api/audio/"))
                 if not _SAFE_ID_RE.fullmatch(track_id):
@@ -760,6 +844,46 @@ def make_handler(app: ViewerApp) -> type[BaseHTTPRequestHandler]:
                     self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
                     return
                 self._send_json(res, HTTPStatus.ACCEPTED if res.get("beats_status") == "processing" else HTTPStatus.OK)
+                return
+
+            if path.startswith("/api/wave-lab/") and path.endswith("/render"):
+                track_id = unquote(path.removeprefix("/api/wave-lab/").removesuffix("/render"))
+                if not _SAFE_ID_RE.fullmatch(track_id):
+                    self._send_json({"error": "Invalid track id"}, HTTPStatus.BAD_REQUEST)
+                    return
+                vocals_path = app.get_audio_path(track_id, source="vocals")
+                inst_path = app.get_audio_path(track_id, source="instrumental")
+                if not vocals_path or not inst_path:
+                    self._send_json(
+                        {"error": "Vocals and instrumental stems are required", "needs_stems": True},
+                        HTTPStatus.CONFLICT,
+                    )
+                    return
+                length = int(self.headers.get("Content-Length", "0"))
+                raw_body = self.rfile.read(length) if length > 0 else b"{}"
+                try:
+                    body = json.loads(raw_body.decode("utf-8"))
+                    start_s = float(body.get("start", 0.0))
+                    end_s = float(body.get("end", start_s + 5.0))
+                    if end_s <= start_s:
+                        end_s = start_s + 1.0
+                    if end_s - start_s > 60.0:
+                        end_s = start_s + 60.0
+                    params = body.get("params") if isinstance(body.get("params"), dict) else {}
+                    wav_bytes = render_section_wav(
+                        vocals_path=vocals_path,
+                        instrumental_path=inst_path,
+                        start_s=start_s,
+                        end_s=end_s,
+                        params=params,
+                    )
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                    return
+                try:
+                    self._send_file_bytes(wav_bytes, "audio/wav")
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
                 return
 
             self._send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)

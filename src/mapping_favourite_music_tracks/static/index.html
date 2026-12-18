@@ -1364,6 +1364,328 @@
 
     .toast.show { opacity: 1; transform: translateY(0); }
 
+    /* Wave Lab button on Section cards */
+    .ann-lab-btn {
+      background: rgba(232, 121, 249, 0.12);
+      border: 1px solid rgba(232, 121, 249, 0.42);
+      color: var(--vocals);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      transition: background 0.14s, border-color 0.14s, transform 0.1s;
+    }
+    .ann-lab-btn:hover {
+      background: rgba(232, 121, 249, 0.24);
+      border-color: var(--vocals);
+    }
+    .ann-lab-btn.has-edits {
+      background: rgba(52, 211, 153, 0.16);
+      border-color: rgba(52, 211, 153, 0.65);
+      color: #6ee7b7;
+    }
+    .ann-lab-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    /* Section Wave Lab Modal */
+    .wl-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 8, 12, 0.82);
+      backdrop-filter: blur(5px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 60;
+    }
+    .wl-backdrop.open { display: flex; }
+
+    .wl-modal {
+      width: min(1220px, 100%);
+      max-height: calc(100vh - 36px);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .wl-header {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .wl-title-block {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 200px;
+    }
+    .wl-title-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 700;
+      font-size: 15px;
+    }
+    .wl-pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(232, 121, 249, 0.16);
+      color: var(--vocals);
+      border: 1px solid rgba(232, 121, 249, 0.38);
+    }
+    .wl-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-family: var(--mono);
+    }
+
+    .wl-transport {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .wl-render-badge {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+    .wl-render-badge.busy {
+      color: #fbbf24;
+      border-color: rgba(251, 191, 36, 0.45);
+    }
+    .wl-render-badge.ready {
+      color: #34d399;
+      border-color: rgba(52, 211, 153, 0.4);
+    }
+
+    .wl-body {
+      padding: 16px 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .wl-stem-gate {
+      padding: 38px 24px;
+      text-align: center;
+      background: var(--bg);
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .wl-stem-gate.visible { display: flex; }
+
+    .wl-curves-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    .wl-curve-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .wl-curve-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+    }
+    .wl-curve-title {
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .wl-curve-hint {
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+
+    .wl-canvas-wrap {
+      position: relative;
+      width: 100%;
+      height: 128px;
+      border-radius: 7px;
+      overflow: hidden;
+      background: #0e131b;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .wl-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    .wl-controls-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .wl-ctrl-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .wl-ctrl-card h3 {
+      margin: 0;
+      font-size: 12.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--text);
+    }
+    .wl-ctrl-tag {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: none;
+      color: var(--text-muted);
+    }
+
+    .wl-slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .wl-slider-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+    }
+    .wl-slider-val {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--accent);
+    }
+    .wl-slider-sub {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+    .wl-range {
+      width: 100%;
+      accent-color: var(--vocals);
+      cursor: pointer;
+      margin: 2px 0;
+    }
+
+    .wl-chip-row {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .wl-chip {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 3px 7px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .wl-chip:hover {
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    .wl-timbre-bars {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      padding-top: 2px;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .wl-footer {
+      padding: 12px 20px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .wl-takeaway-input {
+      flex: 1;
+      min-width: 240px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 11px;
+      border-radius: 7px;
+      font-size: 13px;
+      outline: none;
+    }
+    .wl-takeaway-input:focus { border-color: var(--accent); }
+
+    .wl-footer-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    @media (max-width: 980px) {
+      .wl-controls-grid { grid-template-columns: 1fr; }
+    }
+
     @media (max-width: 900px) {
       .app { grid-template-columns: 1fr; }
       .sidebar { max-height: 220px; border-right: none; border-bottom: 1px solid var(--border); }
@@ -1476,6 +1798,9 @@
               <button class="btn btn-section" id="sectionBtn" disabled>
                 <span id="sectionBtnLabel">Start Section</span> <kbd>S</kbd>
               </button>
+              <button class="btn" id="openQuickLabBtn" disabled title="Open Vocal Wave Lab around playhead (or click Wave Lab on any Section card)">
+                Wave Lab
+              </button>
               <button class="btn" id="annotateLatestBtn" disabled title="Jump to most recent mark/section note">
                 Annotate Latest <kbd>A</kbd>
               </button>
@@ -1551,6 +1876,202 @@
         </section>
       </div>
     </main>
+  </div>
+
+  <!-- Section Vocal Wave Lab Modal -->
+  <div class="wl-backdrop" id="waveLabModal" role="dialog" aria-modal="true" aria-label="Section Vocal Wave Lab">
+    <div class="wl-modal">
+      <audio id="wlAudio" loop preload="auto"></audio>
+      <div class="wl-header">
+        <div class="wl-title-block">
+          <div class="wl-title-row">
+            <span id="wlTrackTitle">Section Wave Lab</span>
+            <span class="wl-pill" id="wlRangeText">0:00.0 → 0:10.0</span>
+          </div>
+          <div class="wl-sub" id="wlSectionNote">Isolate vocals &amp; test amplitude, pitch, and timbre theories on this section</div>
+        </div>
+
+        <div class="wl-transport">
+          <button class="btn btn-primary" id="wlPlayBtn" type="button">
+            <span id="wlPlayLabel">Play Loop</span> <kbd>Space</kbd>
+          </button>
+          <div class="segmented" id="wlListenSwitcher" title="Flip instantly between Edited and Original (press X to A/B toggle)">
+            <button class="seg-btn active" type="button" data-mode="mix">Edited Mix</button>
+            <button class="seg-btn" type="button" data-mode="orig_mix">Original Mix</button>
+            <button class="seg-btn" type="button" data-mode="vocals">Edited Vocals</button>
+            <button class="seg-btn" type="button" data-mode="orig_vocals">Orig Vocals</button>
+          </div>
+          <span class="wl-render-badge" id="wlStatusBadge">Ready</span>
+          <button class="btn" id="wlCloseBtn" type="button" title="Close Wave Lab (Esc)">✕ Close</button>
+        </div>
+      </div>
+
+      <div class="wl-body">
+        <div class="wl-stem-gate" id="wlStemGate">
+          <div style="font-weight:700; font-size:15px;">Separate Vocals to Unlock Section Wave Lab</div>
+          <div style="color:var(--text-muted); max-width:520px; font-size:13px;" id="wlStemGateMsg">
+            Wave Lab isolates the singer's raw wave from the backing instrumental (`htdemucs` + `torchcrepe` pitch) so you can sculpt loudness, pitch curves, vowels, and belt effort independently.
+          </div>
+          <button class="btn btn-primary" id="wlExtractBtn" type="button">Separate Vocals &amp; Open Wave Lab</button>
+        </div>
+
+        <div id="wlInteractiveArea" style="display:flex; flex-direction:column; gap:14px;">
+          <div class="wl-curves-grid">
+            <!-- Curve 1: Amplitude / Loudness over section -->
+            <div class="wl-curve-card">
+              <div class="wl-curve-head">
+                <div class="wl-curve-title">
+                  <span style="color:#38bdf8;">1. Vocal Amplitude Curve (Loudness over Section)</span>
+                  <button class="wl-chip" id="wlResetGainCurveBtn" type="button" title="Flatten loudness curve points">Reset Points</button>
+                </div>
+                <span class="wl-curve-hint">Drag points up/down (±12 dB) to lift specific words/phrases · Double-click point to zero · Click background to seek</span>
+              </div>
+              <div class="wl-canvas-wrap">
+                <canvas class="wl-canvas" id="wlGainCanvas"></canvas>
+              </div>
+            </div>
+
+            <!-- Curve 2: Frequency / Pitch contour over section -->
+            <div class="wl-curve-card">
+              <div class="wl-curve-head">
+                <div class="wl-curve-title">
+                  <span style="color:var(--pitch);">2. Vocal Pitch Contour (Notes / Frequency over Section)</span>
+                  <button class="wl-chip" id="wlResetPitchCurveBtn" type="button" title="Flatten pitch curve points">Reset Points</button>
+                </div>
+                <span class="wl-curve-hint">Dashed = detected melody · Drag points up/down (±12 semitones; Shift = 1-semitone steps) to raise/lower notes without chipmunking</span>
+              </div>
+              <div class="wl-canvas-wrap">
+                <canvas class="wl-canvas" id="wlPitchCanvas"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3 Fundamental Controls Cards -->
+          <div class="wl-controls-grid">
+            <!-- Card 1: Amplitude -->
+            <div class="wl-ctrl-card">
+              <h3>
+                <span style="color:#38bdf8;">Amplitude</span>
+                <span class="wl-ctrl-tag">Loudness &amp; Dynamics</span>
+              </h3>
+              <div class="wl-slider-row">
+                <div class="wl-slider-top">
+                  <span>Section Vocal Loudness</span>
+                  <span class="wl-slider-val" id="wlVocalGainVal">0.0 dB</span>
+                </div>
+                <input class="wl-range" id="wlVocalGain" type="range" min="-12" max="12" step="0.5" value="0" />
+                <div class="wl-slider-sub"><span>Softer (-12 dB)</span><span>Louder (+12 dB)</span></div>
+              </div>
+
+              <div class="wl-slider-row">
+                <div class="wl-slider-top">
+                  <span>Upward Compression (Closeness)</span>
+                  <span class="wl-slider-val" id="wlCompVal">0%</span>
+                </div>
+                <input class="wl-range" id="wlComp" type="range" min="0" max="100" step="5" value="0" />
+                <div class="wl-slider-sub"><span>Natural dynamics</span><span>Lift quiet syllables</span></div>
+              </div>
+
+              <div class="wl-slider-row">
+                <div class="wl-slider-top">
+                  <span>Backing Instrumental Level</span>
+                  <span class="wl-slider-val" id="wlInstGainVal">0.0 dB</span>
+                </div>
+                <input class="wl-range" id="wlInstGain" type="range" min="-18" max="6" step="0.5" value="0" />
+                <div class="wl-slider-sub"><span>Quiet beat (-18 dB)</span><span>Full (+6 dB)</span></div>
+              </div>
+            </div>
+
+            <!-- Card 2: Frequency -->
+            <div class="wl-ctrl-card">
+              <h3>
+                <span style="color:var(--pitch);">Frequency</span>
+                <span class="wl-ctrl-tag">Formant-Preserving Pitch</span>
+              </h3>
+              <div class="wl-slider-row">
+                <div class="wl-slider-top">
+                  <span>Whole-Section Pitch Shift</span>
+                  <span class="wl-slider-val" id="wlPitchShiftVal">0.0 st</span>
+                </div>
+                <input class="wl-range" id="wlPitchShift" type="range" min="-12" max="12" step="0.5" value="0" />
+                <div class="wl-slider-sub"><span>-1 Octave (-12 st)</span><span>+1 Octave (+12 st)</span></div>
+              </div>
+              <div class="wl-chip-row" id="wlPitchPresets">
+                <button class="wl-chip" type="button" data-st="-3">-3 st</button>
+                <button class="wl-chip" type="button" data-st="-1">-1 st</button>
+                <button class="wl-chip" type="button" data-st="0">0 st</button>
+                <button class="wl-chip" type="button" data-st="1">+1 st</button>
+                <button class="wl-chip" type="button" data-st="2">+2 st</button>
+                <button class="wl-chip" type="button" data-st="4">+4 st</button>
+                <button class="wl-chip" type="button" data-st="12">+12 st</button>
+              </div>
+              <div style="font-size:11.5px; color:var(--text-muted); line-height:1.4;">
+                Keeps exact timing &amp; vowel throat shape intact so raising pitch doesn't sound like a chipmunk. Combine with the curve above to bend individual words.
+              </div>
+            </div>
+
+            <!-- Card 3: Timbre -->
+            <div class="wl-ctrl-card">
+              <h3>
+                <span style="color:var(--vocals);">Timbre</span>
+                <span class="wl-ctrl-tag">Effort, Vowels &amp; Consonants</span>
+              </h3>
+              <div class="wl-slider-row">
+                <div class="wl-slider-top">
+                  <span>Vocal Effort / Chest Belt Grit</span>
+                  <span class="wl-slider-val" id="wlEffortVal">0%</span>
+                </div>
+                <input class="wl-range" id="wlEffort" type="range" min="-100" max="100" step="5" value="0" />
+                <div class="wl-slider-sub"><span>Soft / Gentle</span><span>Harder Belt + Harmonics</span></div>
+              </div>
+
+              <div class="wl-slider-row">
+                <div class="wl-slider-top">
+                  <span>Vowel Openness (Formant Shift)</span>
+                  <span class="wl-slider-val" id="wlFormantVal">0.0 st</span>
+                </div>
+                <input class="wl-range" id="wlFormant" type="range" min="-4" max="4" step="0.25" value="0" />
+                <div class="wl-slider-sub"><span>Darker / Closed</span><span>Brighter / Open Belt Vowel</span></div>
+              </div>
+
+              <div class="wl-slider-row">
+                <div class="wl-slider-top">
+                  <span>Consonants (4–10 kHz s/t/k)</span>
+                  <span class="wl-slider-val" id="wlConsonantsVal">0%</span>
+                </div>
+                <input class="wl-range" id="wlConsonants" type="range" min="-100" max="100" step="5" value="0" />
+                <div class="wl-slider-sub"><span>De-Ess / Tame s,t,k</span><span>Crisper Diction</span></div>
+              </div>
+
+              <div class="wl-slider-row">
+                <div class="wl-slider-top">
+                  <span>Breath / High Air (&gt; 6 kHz)</span>
+                  <span class="wl-slider-val" id="wlAirVal">0%</span>
+                </div>
+                <input class="wl-range" id="wlAir" type="range" min="-100" max="100" step="5" value="0" />
+                <div class="wl-slider-sub"><span>Cleaner / Less Air</span><span>Breathy Shimmer</span></div>
+              </div>
+
+              <div class="wl-timbre-bars" id="wlTimbreProfile"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="wl-footer">
+        <input
+          id="wlTakeawayInput"
+          class="wl-takeaway-input"
+          type="text"
+          placeholder="What fixed or improved this section? (e.g. '+3 dB on phrase end + 45% belt effort + open vowels')"
+        />
+        <div class="wl-footer-actions">
+          <span style="font-size:11.5px; color:var(--text-muted); margin-right:4px;">Press <kbd>X</kbd> to A/B Edited vs Original</span>
+          <button class="btn" id="wlResetAllBtn" type="button">Reset to Original</button>
+          <button class="btn btn-primary" id="wlSaveBtn" type="button">Save Changes to Section</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="toast" id="toast"></div>
@@ -1787,6 +2308,7 @@
       momentBtn: document.getElementById("momentBtn"),
       sectionBtn: document.getElementById("sectionBtn"),
       sectionBtnLabel: document.getElementById("sectionBtnLabel"),
+      openQuickLabBtn: document.getElementById("openQuickLabBtn"),
       annotateLatestBtn: document.getElementById("annotateLatestBtn"),
       audioSourceSwitcher: document.getElementById("audioSourceSwitcher"),
       extractStemsBtn: document.getElementById("extractStemsBtn"),
@@ -2999,6 +3521,7 @@
       el.fwdBtn.disabled = false;
       el.momentBtn.disabled = false;
       el.sectionBtn.disabled = false;
+      el.openQuickLabBtn.disabled = false;
       el.annotateLatestBtn.disabled = false;
 
       const resp = await fetch(`/api/annotations/${encodeURIComponent(trackId)}`);
@@ -4177,6 +4700,19 @@
             highlightItem(item.id);
           });
           timeGroup.appendChild(playSegBtn);
+
+          const labBtn = document.createElement("button");
+          const edited = hasWaveLabEdits(item.wave_lab);
+          labBtn.className = `ann-lab-btn ${edited ? "has-edits" : ""}`;
+          labBtn.innerHTML = edited
+            ? `<span class="ann-lab-dot"></span><span>Wave Lab · Saved</span>`
+            : `<span>Wave Lab</span>`;
+          labBtn.title = "Open Section Vocal Wave Lab to tweak amplitude, pitch contour & timbre";
+          labBtn.addEventListener("click", () => {
+            labBtn.blur();
+            openWaveLabForSection(item);
+          });
+          timeGroup.appendChild(labBtn);
         }
 
         const input = document.createElement("input");
@@ -4382,6 +4918,7 @@
     });
     el.momentBtn.addEventListener("click", () => { el.momentBtn.blur(); markMoment(); });
     el.sectionBtn.addEventListener("click", () => { el.sectionBtn.blur(); toggleSection(); });
+    el.openQuickLabBtn.addEventListener("click", () => { el.openQuickLabBtn.blur(); openWaveLabQuickWindow(); });
     el.finishSectionBtn.addEventListener("click", () => { el.finishSectionBtn.blur(); toggleSection(); });
     el.cancelSectionBtn.addEventListener("click", () => { el.cancelSectionBtn.blur(); cancelActiveSection(); });
     el.annotateLatestBtn.addEventListener("click", () => { el.annotateLatestBtn.blur(); focusLatestAnnotation(); });
@@ -4423,10 +4960,992 @@
         saveAnnotationsNow();
       }
     });
-    window.addEventListener("resize", drawAllCanvases);
+    /* ---------- Section Vocal Wave Lab ---------- */
+
+    const wl = {
+      open: false,
+      trackId: null,
+      sectionItem: null,
+      start: 0,
+      end: 10,
+      inspect: null,
+      listenMode: "mix", // "mix" | "orig_mix" | "vocals" | "orig_vocals"
+      params: defaultWaveLabParams(12),
+      blobCache: {}, // key -> objectURL
+      renderSeq: 0,
+      renderTimer: null,
+      pollTimer: null,
+      dragging: null, // { kind: "gain" | "pitch", index: number }
+      hoverPoint: { gain: -1, pitch: -1 },
+    };
+
+    const wlEl = {
+      modal: document.getElementById("waveLabModal"),
+      audio: document.getElementById("wlAudio"),
+      trackTitle: document.getElementById("wlTrackTitle"),
+      rangeText: document.getElementById("wlRangeText"),
+      sectionNote: document.getElementById("wlSectionNote"),
+      playBtn: document.getElementById("wlPlayBtn"),
+      playLabel: document.getElementById("wlPlayLabel"),
+      listenSwitcher: document.getElementById("wlListenSwitcher"),
+      statusBadge: document.getElementById("wlStatusBadge"),
+      closeBtn: document.getElementById("wlCloseBtn"),
+      stemGate: document.getElementById("wlStemGate"),
+      stemGateMsg: document.getElementById("wlStemGateMsg"),
+      extractBtn: document.getElementById("wlExtractBtn"),
+      interactiveArea: document.getElementById("wlInteractiveArea"),
+      gainCanvas: document.getElementById("wlGainCanvas"),
+      pitchCanvas: document.getElementById("wlPitchCanvas"),
+      resetGainCurveBtn: document.getElementById("wlResetGainCurveBtn"),
+      resetPitchCurveBtn: document.getElementById("wlResetPitchCurveBtn"),
+      vocalGain: document.getElementById("wlVocalGain"),
+      vocalGainVal: document.getElementById("wlVocalGainVal"),
+      comp: document.getElementById("wlComp"),
+      compVal: document.getElementById("wlCompVal"),
+      instGain: document.getElementById("wlInstGain"),
+      instGainVal: document.getElementById("wlInstGainVal"),
+      pitchShift: document.getElementById("wlPitchShift"),
+      pitchShiftVal: document.getElementById("wlPitchShiftVal"),
+      pitchPresets: document.getElementById("wlPitchPresets"),
+      effort: document.getElementById("wlEffort"),
+      effortVal: document.getElementById("wlEffortVal"),
+      formant: document.getElementById("wlFormant"),
+      formantVal: document.getElementById("wlFormantVal"),
+      consonants: document.getElementById("wlConsonants"),
+      consonantsVal: document.getElementById("wlConsonantsVal"),
+      air: document.getElementById("wlAir"),
+      airVal: document.getElementById("wlAirVal"),
+      timbreProfile: document.getElementById("wlTimbreProfile"),
+      takeawayInput: document.getElementById("wlTakeawayInput"),
+      resetAllBtn: document.getElementById("wlResetAllBtn"),
+      saveBtn: document.getElementById("wlSaveBtn"),
+    };
+
+    function defaultWaveLabParams(numPoints = 12) {
+      return {
+        vocal_gain_db: 0,
+        inst_gain_db: 0,
+        compression: 0,
+        gain_deltas_db: new Array(numPoints).fill(0),
+        pitch_semitones: 0,
+        pitch_deltas_st: new Array(numPoints).fill(0),
+        formant_semitones: 0,
+        effort: 0,
+        consonants: 0,
+        air: 0,
+        takeaway: "",
+      };
+    }
+
+    function hasWaveLabEdits(lab) {
+      if (!lab || typeof lab !== "object") return false;
+      if (lab.takeaway && String(lab.takeaway).trim()) return true;
+      const nums = [
+        lab.vocal_gain_db,
+        lab.inst_gain_db,
+        lab.compression,
+        lab.pitch_semitones,
+        lab.formant_semitones,
+        lab.effort,
+        lab.consonants,
+        lab.air,
+      ];
+      if (nums.some((v) => Number.isFinite(Number(v)) && Math.abs(Number(v)) > 0.005)) return true;
+      if (Array.isArray(lab.gain_deltas_db) && lab.gain_deltas_db.some((v) => Math.abs(Number(v) || 0) > 0.05)) return true;
+      if (Array.isArray(lab.pitch_deltas_st) && lab.pitch_deltas_st.some((v) => Math.abs(Number(v) || 0) > 0.05)) return true;
+      return false;
+    }
+
+    function midiToNoteLabel(midi) {
+      const rounded = Math.round(midi);
+      const name = NOTE_NAMES[((rounded % 12) + 12) % 12];
+      const oct = Math.floor(rounded / 12) - 1;
+      return `${name}${oct}`;
+    }
+
+    function clearWaveLabBlobs(keepOriginals = false) {
+      for (const [k, url] of Object.entries(wl.blobCache)) {
+        if (keepOriginals && (k === "orig_mix_0" || k === "orig_vocals")) continue;
+        URL.revokeObjectURL(url);
+        delete wl.blobCache[k];
+      }
+    }
+
+    function setWaveLabStatus(kind, text) {
+      wlEl.statusBadge.className = `wl-render-badge ${kind || ""}`;
+      wlEl.statusBadge.textContent = text;
+    }
+
+    function syncWaveLabControlsFromParams() {
+      const p = wl.params;
+      wlEl.vocalGain.value = String(p.vocal_gain_db);
+      wlEl.vocalGainVal.textContent = `${p.vocal_gain_db >= 0 ? "+" : ""}${Number(p.vocal_gain_db).toFixed(1)} dB`;
+
+      const compPct = Math.round((p.compression || 0) * 100);
+      wlEl.comp.value = String(compPct);
+      wlEl.compVal.textContent = `${compPct}%`;
+
+      wlEl.instGain.value = String(p.inst_gain_db);
+      wlEl.instGainVal.textContent = `${p.inst_gain_db >= 0 ? "+" : ""}${Number(p.inst_gain_db).toFixed(1)} dB`;
+
+      wlEl.pitchShift.value = String(p.pitch_semitones);
+      wlEl.pitchShiftVal.textContent = `${p.pitch_semitones >= 0 ? "+" : ""}${Number(p.pitch_semitones).toFixed(1)} st`;
+
+      const effPct = Math.round((p.effort || 0) * 100);
+      wlEl.effort.value = String(effPct);
+      wlEl.effortVal.textContent = `${effPct >= 0 ? "+" : ""}${effPct}%`;
+
+      wlEl.formant.value = String(p.formant_semitones);
+      wlEl.formantVal.textContent = `${p.formant_semitones >= 0 ? "+" : ""}${Number(p.formant_semitones).toFixed(2)} st`;
+
+      const consPct = Math.round((p.consonants || 0) * 100);
+      wlEl.consonants.value = String(consPct);
+      wlEl.consonantsVal.textContent = `${consPct >= 0 ? "+" : ""}${consPct}%`;
+
+      const airPct = Math.round((p.air || 0) * 100);
+      wlEl.air.value = String(airPct);
+      wlEl.airVal.textContent = `${airPct >= 0 ? "+" : ""}${airPct}%`;
+
+      wlEl.takeawayInput.value = p.takeaway || "";
+
+      wlEl.listenSwitcher.querySelectorAll(".seg-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.mode === wl.listenMode);
+      });
+    }
+
+    function openWaveLabQuickWindow() {
+      if (!state.currentTrackId) return;
+      // If a section is highlighted, open that section; otherwise create/open a 10s window around playhead
+      const highlightedSec = state.items.find((x) => x.id === state.highlightedId && x.type === "section");
+      if (highlightedSec) {
+        openWaveLabForSection(highlightedSec);
+        return;
+      }
+      const firstSec = state.items.find((x) => x.type === "section");
+      if (firstSec) {
+        openWaveLabForSection(firstSec);
+        return;
+      }
+      const dur = getDuration() || 60;
+      const cur = el.audio.currentTime || 0;
+      const s = Math.max(0, round3(cur));
+      const e = Math.min(dur, round3(s + 10));
+      const item = {
+        id: makeId(),
+        type: "section",
+        start: s,
+        end: Math.max(s + 1.5, e),
+        note: "Wave Lab section",
+        created_at: new Date().toISOString(),
+      };
+      state.items.unshift(item);
+      state.highlightedId = item.id;
+      renderAnnotationsList();
+      renderAnnotationsInLanes();
+      drawAllCanvases();
+      saveAnnotationsNow();
+      openWaveLabForSection(item);
+    }
+
+    async function openWaveLabForSection(sectionItem) {
+      if (!state.currentTrackId || !sectionItem) return;
+      el.audio.pause();
+      wlEl.audio.pause();
+      clearTimeout(wl.pollTimer);
+      clearTimeout(wl.renderTimer);
+      clearWaveLabBlobs(false);
+
+      wl.open = true;
+      wl.trackId = state.currentTrackId;
+      wl.sectionItem = sectionItem;
+      wl.start = Number(sectionItem.start) || 0;
+      wl.end = Math.max(wl.start + 0.5, Number(sectionItem.end) || wl.start + 8);
+      wl.inspect = null;
+      wl.listenMode = "mix";
+
+      const track = state.tracks.find((t) => t.id === wl.trackId);
+      const lenS = (wl.end - wl.start).toFixed(1);
+      wlEl.trackTitle.textContent = track ? `${track.track_name} — Vocal Wave Lab` : "Section Vocal Wave Lab";
+      wlEl.rangeText.textContent = `${fmtTime(wl.start)} → ${fmtTime(wl.end)} (${lenS}s)`;
+      wlEl.sectionNote.textContent = sectionItem.note
+        ? `Section note: "${sectionItem.note}"`
+        : "Drag curve points or sliders to test amplitude, pitch, and vocal timbre changes";
+
+      // Load saved wave_lab params if present
+      const base = defaultWaveLabParams(12);
+      if (sectionItem.wave_lab && typeof sectionItem.wave_lab === "object") {
+        const saved = sectionItem.wave_lab;
+        Object.assign(base, {
+          vocal_gain_db: Number(saved.vocal_gain_db) || 0,
+          inst_gain_db: Number(saved.inst_gain_db) || 0,
+          compression: Number(saved.compression) || 0,
+          pitch_semitones: Number(saved.pitch_semitones) || 0,
+          formant_semitones: Number(saved.formant_semitones) || 0,
+          effort: Number(saved.effort) || 0,
+          consonants: Number(saved.consonants) || 0,
+          air: Number(saved.air) || 0,
+          takeaway: saved.takeaway || "",
+        });
+        if (Array.isArray(saved.gain_deltas_db) && saved.gain_deltas_db.length > 0) {
+          base.gain_deltas_db = saved.gain_deltas_db.map((v) => Number(v) || 0);
+        }
+        if (Array.isArray(saved.pitch_deltas_st) && saved.pitch_deltas_st.length > 0) {
+          base.pitch_deltas_st = saved.pitch_deltas_st.map((v) => Number(v) || 0);
+        }
+      }
+      wl.params = base;
+      syncWaveLabControlsFromParams();
+
+      wlEl.modal.classList.add("open");
+      await loadWaveLabInspection();
+    }
+
+    function closeWaveLab() {
+      if (!wl.open) return;
+      wl.open = false;
+      wlEl.audio.pause();
+      wlEl.audio.removeAttribute("src");
+      clearTimeout(wl.pollTimer);
+      clearTimeout(wl.renderTimer);
+      clearWaveLabBlobs(false);
+      wlEl.modal.classList.remove("open");
+    }
+
+    async function loadWaveLabInspection() {
+      if (!wl.open || !wl.trackId) return;
+      setWaveLabStatus("busy", "Inspecting wave...");
+      const nPts = wl.params.gain_deltas_db.length || 12;
+      const url = `/api/wave-lab/${encodeURIComponent(wl.trackId)}?start=${wl.start}&end=${wl.end}&points=${nPts}`;
+      try {
+        const resp = await fetch(url);
+        if (resp.status === 409) {
+          // Stems not extracted yet
+          wlEl.stemGate.classList.add("visible");
+          wlEl.interactiveArea.style.display = "none";
+          if (state.featuresStatus === "processing") {
+            wlEl.extractBtn.disabled = true;
+            wlEl.extractBtn.textContent = "Separating Vocals...";
+            wlEl.stemGateMsg.textContent = state.featuresMessage || "Running htdemucs + torchcrepe vocal pitch...";
+            setWaveLabStatus("busy", "Separating stems...");
+            wl.pollTimer = setTimeout(pollStemsForWaveLab, 1500);
+          } else {
+            wlEl.extractBtn.disabled = false;
+            wlEl.extractBtn.textContent = "Separate Vocals & Open Wave Lab";
+            setWaveLabStatus("", "Needs stems");
+          }
+          return;
+        }
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({}));
+          throw new Error(err.error || "Failed to inspect section");
+        }
+        const data = await resp.json();
+        if (!wl.open) return;
+        wl.inspect = data;
+        wlEl.stemGate.classList.remove("visible");
+        wlEl.interactiveArea.style.display = "flex";
+
+        // Ensure delta array lengths match num_points
+        const targetN = data.num_points || 12;
+        if (wl.params.gain_deltas_db.length !== targetN) {
+          wl.params.gain_deltas_db = new Array(targetN).fill(0);
+        }
+        if (wl.params.pitch_deltas_st.length !== targetN) {
+          wl.params.pitch_deltas_st = new Array(targetN).fill(0);
+        }
+
+        const tp = data.timbre_profile || {};
+        wlEl.timbreProfile.innerHTML = `
+          <span>Baseline voice:</span>
+          <span>Warmth ${tp.warmth_pct ?? 0}%</span>·
+          <span>Body ${tp.body_pct ?? 0}%</span>·
+          <span style="color:var(--vocals);">Belt/Pres ${tp.belt_presence_pct ?? 0}%</span>·
+          <span>Consonants ${tp.consonants_pct ?? 0}%</span>·
+          <span>Air ${tp.air_pct ?? 0}%</span>
+        `;
+
+        requestAnimationFrame(() => {
+          drawWaveLabCanvases();
+        });
+        await renderWaveLabAudio(false);
+      } catch (err) {
+        setWaveLabStatus("", "Error");
+        showToast(err.message || "Wave Lab failed to load");
+      }
+    }
+
+    async function pollStemsForWaveLab() {
+      if (!wl.open || !wl.trackId) return;
+      await fetchTrackFeatures(wl.trackId);
+      if (!wl.open) return;
+      if (state.featuresStatus === "ready") {
+        await loadWaveLabInspection();
+      } else if (state.featuresStatus === "processing") {
+        wlEl.stemGateMsg.textContent = state.featuresMessage || "Separating vocals & tracking pitch...";
+        wl.pollTimer = setTimeout(pollStemsForWaveLab, 1500);
+      } else {
+        wlEl.extractBtn.disabled = false;
+        wlEl.extractBtn.textContent = "Retry Vocal Separation";
+        setWaveLabStatus("", "Error");
+      }
+    }
+
+    function scheduleWaveLabRender(delayMs = 200) {
+      // Invalidate edited caches; keep pure original caches intact for instant A/B
+      clearWaveLabBlobs(true);
+      clearTimeout(wl.renderTimer);
+      setWaveLabStatus("busy", "Updating wave...");
+      wl.renderTimer = setTimeout(() => {
+        renderWaveLabAudio(!wlEl.audio.paused);
+      }, delayMs);
+    }
+
+    function cacheKeyForMode(mode) {
+      if (mode === "orig_vocals") return "orig_vocals";
+      if (mode === "orig_mix") return `orig_mix_${Number(wl.params.inst_gain_db || 0).toFixed(1)}`;
+      return `edited_${mode}`;
+    }
+
+    async function renderWaveLabAudio(autoResume = false) {
+      if (!wl.open || !wl.trackId || !wl.inspect) return;
+      const mode = wl.listenMode;
+      const key = cacheKeyForMode(mode);
+      const prevTime = wlEl.audio.currentTime || 0;
+      const wasPlaying = autoResume || !wlEl.audio.paused;
+
+      if (wl.blobCache[key]) {
+        swapWaveLabAudioUrl(wl.blobCache[key], prevTime, wasPlaying);
+        setWaveLabStatus("ready", mode.startsWith("orig") ? "Original" : "Ready");
+        return;
+      }
+
+      const seq = ++wl.renderSeq;
+      setWaveLabStatus("busy", "Rendering...");
+      try {
+        const resp = await fetch(`/api/wave-lab/${encodeURIComponent(wl.trackId)}/render`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            start: wl.start,
+            end: wl.end,
+            params: {
+              ...wl.params,
+              listen_mode: mode,
+            },
+          }),
+        });
+        if (!resp.ok) throw new Error("Render failed");
+        const blob = await resp.blob();
+        if (!wl.open || seq !== wl.renderSeq) return;
+        const objUrl = URL.createObjectURL(blob);
+        wl.blobCache[key] = objUrl;
+        swapWaveLabAudioUrl(objUrl, wlEl.audio.currentTime || prevTime, wasPlaying);
+        setWaveLabStatus("ready", mode.startsWith("orig") ? "Original" : "Edited Ready");
+      } catch {
+        if (seq === wl.renderSeq) setWaveLabStatus("", "Render error");
+      }
+    }
+
+    function swapWaveLabAudioUrl(url, targetTime, shouldPlay) {
+      if (wlEl.audio.src === url) {
+        if (shouldPlay && wlEl.audio.paused) wlEl.audio.play().catch(() => {});
+        return;
+      }
+      const onLoaded = () => {
+        wlEl.audio.removeEventListener("loadedmetadata", onLoaded);
+        const dur = wlEl.audio.duration || (wl.end - wl.start);
+        if (dur > 0 && Number.isFinite(targetTime)) {
+          wlEl.audio.currentTime = Math.max(0, Math.min(dur - 0.02, targetTime));
+        }
+        drawWaveLabCanvases();
+        if (shouldPlay) wlEl.audio.play().catch(() => {});
+      };
+      wlEl.audio.addEventListener("loadedmetadata", onLoaded);
+      wlEl.audio.src = url;
+      wlEl.audio.load();
+    }
+
+    function toggleWaveLabAB() {
+      if (!wl.open || !wl.inspect) return;
+      const map = {
+        mix: "orig_mix",
+        orig_mix: "mix",
+        vocals: "orig_vocals",
+        orig_vocals: "vocals",
+      };
+      setWaveLabListenMode(map[wl.listenMode] || "mix");
+    }
+
+    function setWaveLabListenMode(mode) {
+      wl.listenMode = mode;
+      wlEl.listenSwitcher.querySelectorAll(".seg-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.mode === mode);
+      });
+      renderWaveLabAudio(!wlEl.audio.paused);
+    }
+
+    /* ---------- Wave Lab Draggable Curve Canvases ---------- */
+
+    const WL_PAD_L = 46;
+    const WL_PAD_R = 14;
+    const WL_PAD_T = 14;
+    const WL_PAD_B = 18;
+    const WL_GAIN_RANGE_DB = 18; // -18..+18 dB display window around 0 dB reference
+
+    function setupHiDPICanvas(canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(10, Math.floor(rect.width));
+      const h = Math.max(10, Math.floor(rect.height));
+      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, w, h };
+    }
+
+    function drawWaveLabCanvases() {
+      if (!wl.open || !wl.inspect) return;
+      drawWaveLabGainCanvas();
+      drawWaveLabPitchCanvas();
+    }
+
+    function drawWaveLabGainCanvas() {
+      const { ctx, w, h } = setupHiDPICanvas(wlEl.gainCanvas);
+      ctx.clearRect(0, 0, w, h);
+      const data = wl.inspect;
+      const plotW = Math.max(10, w - WL_PAD_L - WL_PAD_R);
+      const plotH = Math.max(10, h - WL_PAD_T - WL_PAD_B);
+
+      const dbMin = -20;
+      const dbMax = 16;
+      const xOf = (norm) => WL_PAD_L + norm * plotW;
+      const yOfDb = (db) => {
+        const clamped = Math.max(dbMin, Math.min(dbMax, db));
+        return WL_PAD_T + (1 - (clamped - dbMin) / (dbMax - dbMin)) * plotH;
+      };
+
+      // Horizontal dB gridlines
+      ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      [-12, -6, 0, 6, 12].forEach((db) => {
+        const y = yOfDb(db);
+        ctx.strokeStyle = db === 0 ? "rgba(148, 163, 184, 0.32)" : "rgba(255, 255, 255, 0.06)";
+        ctx.lineWidth = db === 0 ? 1.1 : 1;
+        ctx.beginPath();
+        ctx.moveTo(WL_PAD_L, y);
+        ctx.lineTo(w - WL_PAD_R, y);
+        ctx.stroke();
+        ctx.fillStyle = "#8b97ad";
+        ctx.fillText(`${db > 0 ? "+" : ""}${db}dB`, WL_PAD_L - 6, y);
+      });
+
+      // Subtle background isolated vocal waveform bars
+      const peaks = data.vocal_peaks || [];
+      if (peaks.length > 0) {
+        const barW = plotW / peaks.length;
+        const midY = WL_PAD_T + plotH * 0.55;
+        ctx.fillStyle = "rgba(56, 189, 248, 0.13)";
+        for (let i = 0; i < peaks.length; i++) {
+          const ampH = peaks[i] * plotH * 0.42;
+          ctx.fillRect(WL_PAD_L + i * barW, midY - ampH, Math.max(1, barW - 0.5), ampH * 2);
+        }
+      }
+
+      const normX = data.anchors.norm_x;
+      const baseDb = data.anchors.base_db;
+      const deltas = wl.params.gain_deltas_db;
+      const globalDb = Number(wl.params.vocal_gain_db) || 0;
+
+      // Dashed original loudness contour
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.55)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      normX.forEach((nx, idx) => {
+        const x = xOf(nx);
+        const y = yOfDb(baseDb[idx]);
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      ctx.restore();
+
+      // Edited loudness curve (base + global + point delta)
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2.3;
+      ctx.beginPath();
+      normX.forEach((nx, idx) => {
+        const x = xOf(nx);
+        const y = yOfDb(baseDb[idx] + globalDb + (deltas[idx] || 0));
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // Draggable anchor nodes
+      normX.forEach((nx, idx) => {
+        const delta = deltas[idx] || 0;
+        const x = xOf(nx);
+        const y = yOfDb(baseDb[idx] + globalDb + delta);
+        const isHover = wl.hoverPoint.gain === idx || (wl.dragging && wl.dragging.kind === "gain" && wl.dragging.index === idx);
+        const edited = Math.abs(delta) > 0.05;
+
+        ctx.beginPath();
+        ctx.arc(x, y, isHover ? 6.5 : 5, 0, Math.PI * 2);
+        ctx.fillStyle = edited ? "#facc15" : "#38bdf8";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#0e131b";
+        ctx.stroke();
+
+        if (isHover || edited) {
+          ctx.fillStyle = "#e8edf5";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+          ctx.fillText(`${delta >= 0 ? "+" : ""}${delta.toFixed(1)}dB`, x, Math.max(12, y - 8));
+        }
+      });
+
+      drawWaveLabPlayheadAndTicks(ctx, w, h, plotW, plotH);
+    }
+
+    function drawWaveLabPitchCanvas() {
+      const { ctx, w, h } = setupHiDPICanvas(wlEl.pitchCanvas);
+      ctx.clearRect(0, 0, w, h);
+      const data = wl.inspect;
+      const plotW = Math.max(10, w - WL_PAD_L - WL_PAD_R);
+      const plotH = Math.max(10, h - WL_PAD_T - WL_PAD_B);
+
+      const mMin = (data.midi_min ?? 52) - 4;
+      const mMax = (data.midi_max ?? 72) + 4;
+      const xOf = (norm) => WL_PAD_L + norm * plotW;
+      const yOfMidi = (m) => {
+        const clamped = Math.max(mMin, Math.min(mMax, m));
+        return WL_PAD_T + (1 - (clamped - mMin) / (mMax - mMin)) * plotH;
+      };
+
+      // Note gridlines (every 3 semitones or natural C/E/G/A notes)
+      ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      const step = (mMax - mMin) > 22 ? 4 : 3;
+      const firstNote = Math.ceil(mMin / step) * step;
+      for (let m = firstNote; m <= mMax; m += step) {
+        const y = yOfMidi(m);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.06)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(WL_PAD_L, y);
+        ctx.lineTo(w - WL_PAD_R, y);
+        ctx.stroke();
+        ctx.fillStyle = "#8b97ad";
+        ctx.fillText(midiToNoteLabel(m), WL_PAD_L - 6, y);
+      }
+
+      // Fine detected torchcrepe pitch trace in background
+      const rawPitch = data.pitch_midi || [];
+      if (rawPitch.length > 0) {
+        ctx.strokeStyle = "rgba(244, 114, 182, 0.28)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        let penDown = false;
+        for (let i = 0; i < rawPitch.length; i++) {
+          const val = rawPitch[i];
+          if (val === null || val === undefined) {
+            penDown = false;
+            continue;
+          }
+          const x = xOf(i / Math.max(1, rawPitch.length - 1));
+          const y = yOfMidi(val);
+          if (!penDown) {
+            ctx.moveTo(x, y);
+            penDown = true;
+          } else {
+            ctx.lineTo(x, y);
+          }
+        }
+        ctx.stroke();
+      }
+
+      const normX = data.anchors.norm_x;
+      const baseMidi = data.anchors.base_midi;
+      const deltas = wl.params.pitch_deltas_st;
+      const globalSt = Number(wl.params.pitch_semitones) || 0;
+
+      // Dashed approximated baseline melody contour
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.55)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      normX.forEach((nx, idx) => {
+        const x = xOf(nx);
+        const y = yOfMidi(baseMidi[idx]);
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      ctx.restore();
+
+      // Edited melody contour
+      ctx.strokeStyle = "#f472b6";
+      ctx.lineWidth = 2.3;
+      ctx.beginPath();
+      normX.forEach((nx, idx) => {
+        const x = xOf(nx);
+        const y = yOfMidi(baseMidi[idx] + globalSt + (deltas[idx] || 0));
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // Draggable pitch anchor nodes
+      normX.forEach((nx, idx) => {
+        const delta = deltas[idx] || 0;
+        const targetMidi = baseMidi[idx] + globalSt + delta;
+        const x = xOf(nx);
+        const y = yOfMidi(targetMidi);
+        const isHover = wl.hoverPoint.pitch === idx || (wl.dragging && wl.dragging.kind === "pitch" && wl.dragging.index === idx);
+        const edited = Math.abs(delta) > 0.05;
+
+        ctx.beginPath();
+        ctx.arc(x, y, isHover ? 6.5 : 5, 0, Math.PI * 2);
+        ctx.fillStyle = edited ? "#facc15" : "#f472b6";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#0e131b";
+        ctx.stroke();
+
+        if (isHover || edited) {
+          ctx.fillStyle = "#e8edf5";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+          const sign = delta >= 0 ? "+" : "";
+          ctx.fillText(`${sign}${delta.toFixed(1)}st (${midiToNoteLabel(targetMidi)})`, x, Math.max(12, y - 8));
+        }
+      });
+
+      drawWaveLabPlayheadAndTicks(ctx, w, h, plotW, plotH);
+    }
+
+    function drawWaveLabPlayheadAndTicks(ctx, w, h, plotW, plotH) {
+      const dur = Math.max(0.1, wl.end - wl.start);
+      // Time ticks along bottom
+      ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.fillStyle = "#6b778d";
+      ctx.textBaseline = "bottom";
+      const tickCount = 5;
+      for (let i = 0; i <= tickCount; i++) {
+        const frac = i / tickCount;
+        const x = WL_PAD_L + frac * plotW;
+        ctx.textAlign = i === 0 ? "left" : (i === tickCount ? "right" : "center");
+        ctx.fillText(fmtTime(wl.start + frac * dur), x, h - 2);
+      }
+
+      // Moving playhead inside loop
+      const cur = wlEl.audio.currentTime || 0;
+      const frac = Math.max(0, Math.min(1, cur / dur));
+      const px = WL_PAD_L + frac * plotW;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(px, WL_PAD_T - 4);
+      ctx.lineTo(px, WL_PAD_T + plotH);
+      ctx.stroke();
+    }
+
+    function bindWaveLabCanvas(canvas, kind) {
+      function getPointGeometry(ev) {
+        const rect = canvas.getBoundingClientRect();
+        const mx = ev.clientX - rect.left;
+        const my = ev.clientY - rect.top;
+        const plotW = Math.max(10, rect.width - WL_PAD_L - WL_PAD_R);
+        const plotH = Math.max(10, rect.height - WL_PAD_T - WL_PAD_B);
+        return { mx, my, w: rect.width, h: rect.height, plotW, plotH };
+      }
+
+      function hitTestNode(mx, my, plotW, plotH) {
+        if (!wl.inspect) return -1;
+        const data = wl.inspect;
+        const normX = data.anchors.norm_x;
+        let bestIdx = -1;
+        let bestDist = 15; // px hit radius
+
+        normX.forEach((nx, idx) => {
+          const x = WL_PAD_L + nx * plotW;
+          let y = 0;
+          if (kind === "gain") {
+            const dbMin = -20, dbMax = 16;
+            const db = data.anchors.base_db[idx] + (Number(wl.params.vocal_gain_db) || 0) + (wl.params.gain_deltas_db[idx] || 0);
+            const cl = Math.max(dbMin, Math.min(dbMax, db));
+            y = WL_PAD_T + (1 - (cl - dbMin) / (dbMax - dbMin)) * plotH;
+          } else {
+            const mMin = (data.midi_min ?? 52) - 4;
+            const mMax = (data.midi_max ?? 72) + 4;
+            const m = data.anchors.base_midi[idx] + (Number(wl.params.pitch_semitones) || 0) + (wl.params.pitch_deltas_st[idx] || 0);
+            const cl = Math.max(mMin, Math.min(mMax, m));
+            y = WL_PAD_T + (1 - (cl - mMin) / (mMax - mMin)) * plotH;
+          }
+          const d = Math.hypot(mx - x, my - y);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = idx;
+          }
+        });
+        return bestIdx;
+      }
+
+      function updateDraggedValue(ev, idx) {
+        if (!wl.inspect) return;
+        const { my, plotH } = getPointGeometry(ev);
+        const data = wl.inspect;
+        const normY = 1 - Math.max(0, Math.min(1, (my - WL_PAD_T) / plotH));
+
+        if (kind === "gain") {
+          const dbMin = -20, dbMax = 16;
+          const targetDb = dbMin + normY * (dbMax - dbMin);
+          const rawDelta = targetDb - data.anchors.base_db[idx] - (Number(wl.params.vocal_gain_db) || 0);
+          wl.params.gain_deltas_db[idx] = Math.round(Math.max(-12, Math.min(12, rawDelta)) * 2) / 2;
+        } else {
+          const mMin = (data.midi_min ?? 52) - 4;
+          const mMax = (data.midi_max ?? 72) + 4;
+          const targetMidi = mMin + normY * (mMax - mMin);
+          const rawDelta = targetMidi - data.anchors.base_midi[idx] - (Number(wl.params.pitch_semitones) || 0);
+          const snap = ev.shiftKey ? 1 : 0.5;
+          wl.params.pitch_deltas_st[idx] = Math.round(Math.max(-12, Math.min(12, rawDelta)) / snap) * snap;
+        }
+        drawWaveLabCanvases();
+      }
+
+      canvas.addEventListener("pointerdown", (ev) => {
+        if (!wl.inspect) return;
+        const { mx, my, plotW, plotH } = getPointGeometry(ev);
+        const hit = hitTestNode(mx, my, plotW, plotH);
+        if (hit >= 0) {
+          ev.preventDefault();
+          canvas.setPointerCapture(ev.pointerId);
+          wl.dragging = { kind, index: hit, pointerId: ev.pointerId };
+          updateDraggedValue(ev, hit);
+        } else if (mx >= WL_PAD_L && mx <= WL_PAD_L + plotW) {
+          // Seek inside loop
+          const frac = Math.max(0, Math.min(1, (mx - WL_PAD_L) / plotW));
+          const dur = wlEl.audio.duration || (wl.end - wl.start);
+          if (dur > 0) wlEl.audio.currentTime = frac * dur;
+          drawWaveLabCanvases();
+        }
+      });
+
+      canvas.addEventListener("pointermove", (ev) => {
+        if (!wl.inspect) return;
+        if (wl.dragging && wl.dragging.kind === kind) {
+          updateDraggedValue(ev, wl.dragging.index);
+          return;
+        }
+        const { mx, my, plotW, plotH } = getPointGeometry(ev);
+        const hit = hitTestNode(mx, my, plotW, plotH);
+        if (wl.hoverPoint[kind] !== hit) {
+          wl.hoverPoint[kind] = hit;
+          canvas.style.cursor = hit >= 0 ? "ns-resize" : "crosshair";
+          drawWaveLabCanvases();
+        }
+      });
+
+      function endDrag(ev) {
+        if (wl.dragging && wl.dragging.kind === kind) {
+          try { canvas.releasePointerCapture(wl.dragging.pointerId); } catch {}
+          wl.dragging = null;
+          drawWaveLabCanvases();
+          scheduleWaveLabRender(120);
+        }
+      }
+      canvas.addEventListener("pointerup", endDrag);
+      canvas.addEventListener("pointercancel", endDrag);
+      canvas.addEventListener("pointerleave", () => {
+        if (!wl.dragging && wl.hoverPoint[kind] !== -1) {
+          wl.hoverPoint[kind] = -1;
+          drawWaveLabCanvases();
+        }
+      });
+
+      canvas.addEventListener("dblclick", (ev) => {
+        if (!wl.inspect) return;
+        const { mx, my, plotW, plotH } = getPointGeometry(ev);
+        const hit = hitTestNode(mx, my, plotW, plotH);
+        if (hit >= 0) {
+          if (kind === "gain") wl.params.gain_deltas_db[hit] = 0;
+          else wl.params.pitch_deltas_st[hit] = 0;
+          drawWaveLabCanvases();
+          scheduleWaveLabRender(80);
+        }
+      });
+    }
+
+    bindWaveLabCanvas(wlEl.gainCanvas, "gain");
+    bindWaveLabCanvas(wlEl.pitchCanvas, "pitch");
+
+    function waveLabAnimLoop() {
+      if (wl.open && !wlEl.audio.paused) {
+        drawWaveLabCanvases();
+      }
+      requestAnimationFrame(waveLabAnimLoop);
+    }
+    requestAnimationFrame(waveLabAnimLoop);
+
+    wlEl.audio.addEventListener("play", () => { wlEl.playLabel.textContent = "Pause Loop"; });
+    wlEl.audio.addEventListener("pause", () => { wlEl.playLabel.textContent = "Play Loop"; drawWaveLabCanvases(); });
+
+    wlEl.playBtn.addEventListener("click", () => {
+      wlEl.playBtn.blur();
+      if (!wl.inspect) return;
+      if (wlEl.audio.paused) wlEl.audio.play().catch(() => {});
+      else wlEl.audio.pause();
+    });
+
+    wlEl.closeBtn.addEventListener("click", () => closeWaveLab());
+    wlEl.modal.addEventListener("click", (ev) => {
+      if (ev.target === wlEl.modal) closeWaveLab();
+    });
+
+    wlEl.extractBtn.addEventListener("click", async () => {
+      wlEl.extractBtn.disabled = true;
+      wlEl.extractBtn.textContent = "Starting separation...";
+      await triggerStemExtraction();
+      pollStemsForWaveLab();
+    });
+
+    wlEl.listenSwitcher.querySelectorAll(".seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        btn.blur();
+        setWaveLabListenMode(btn.dataset.mode);
+      });
+    });
+
+    // Slider bindings
+    wlEl.vocalGain.addEventListener("input", () => {
+      wl.params.vocal_gain_db = Number(wlEl.vocalGain.value);
+      syncWaveLabControlsFromParams();
+      drawWaveLabCanvases();
+      scheduleWaveLabRender(180);
+    });
+    wlEl.comp.addEventListener("input", () => {
+      wl.params.compression = Number(wlEl.comp.value) / 100;
+      syncWaveLabControlsFromParams();
+      scheduleWaveLabRender(180);
+    });
+    wlEl.instGain.addEventListener("input", () => {
+      wl.params.inst_gain_db = Number(wlEl.instGain.value);
+      syncWaveLabControlsFromParams();
+      scheduleWaveLabRender(180);
+    });
+    wlEl.pitchShift.addEventListener("input", () => {
+      wl.params.pitch_semitones = Number(wlEl.pitchShift.value);
+      syncWaveLabControlsFromParams();
+      drawWaveLabCanvases();
+      scheduleWaveLabRender(220);
+    });
+    wlEl.pitchPresets.querySelectorAll(".wl-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        chip.blur();
+        wl.params.pitch_semitones = Number(chip.dataset.st);
+        syncWaveLabControlsFromParams();
+        drawWaveLabCanvases();
+        scheduleWaveLabRender(100);
+      });
+    });
+    wlEl.effort.addEventListener("input", () => {
+      wl.params.effort = Number(wlEl.effort.value) / 100;
+      syncWaveLabControlsFromParams();
+      scheduleWaveLabRender(180);
+    });
+    wlEl.formant.addEventListener("input", () => {
+      wl.params.formant_semitones = Number(wlEl.formant.value);
+      syncWaveLabControlsFromParams();
+      scheduleWaveLabRender(220);
+    });
+    wlEl.consonants.addEventListener("input", () => {
+      wl.params.consonants = Number(wlEl.consonants.value) / 100;
+      syncWaveLabControlsFromParams();
+      scheduleWaveLabRender(180);
+    });
+    wlEl.air.addEventListener("input", () => {
+      wl.params.air = Number(wlEl.air.value) / 100;
+      syncWaveLabControlsFromParams();
+      scheduleWaveLabRender(180);
+    });
+    wlEl.takeawayInput.addEventListener("input", () => {
+      wl.params.takeaway = wlEl.takeawayInput.value;
+    });
+
+    wlEl.resetGainCurveBtn.addEventListener("click", () => {
+      wl.params.gain_deltas_db = wl.params.gain_deltas_db.map(() => 0);
+      drawWaveLabCanvases();
+      scheduleWaveLabRender(100);
+    });
+    wlEl.resetPitchCurveBtn.addEventListener("click", () => {
+      wl.params.pitch_deltas_st = wl.params.pitch_deltas_st.map(() => 0);
+      drawWaveLabCanvases();
+      scheduleWaveLabRender(100);
+    });
+
+    wlEl.resetAllBtn.addEventListener("click", () => {
+      const n = wl.inspect ? wl.inspect.num_points : 12;
+      const keepTakeaway = wl.params.takeaway;
+      wl.params = defaultWaveLabParams(n);
+      wl.params.takeaway = keepTakeaway;
+      wl.listenMode = "mix";
+      syncWaveLabControlsFromParams();
+      drawWaveLabCanvases();
+      scheduleWaveLabRender(80);
+      showToast("Reset all Wave Lab sliders and curves to original");
+    });
+
+    wlEl.saveBtn.addEventListener("click", async () => {
+      if (!wl.sectionItem) return;
+      const payload = {
+        ...wl.params,
+        updated_at: new Date().toISOString(),
+      };
+      if (hasWaveLabEdits(payload)) {
+        wl.sectionItem.wave_lab = payload;
+      } else {
+        delete wl.sectionItem.wave_lab;
+      }
+      renderAnnotationsList();
+      await saveAnnotationsNow();
+      showToast("Saved Wave Lab settings to section");
+    });
+
+    window.addEventListener("resize", () => {
+      drawAllCanvases();
+      if (wl.open) drawWaveLabCanvases();
+    });
 
     document.addEventListener("keydown", (ev) => {
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      if (wl.open) {
+        if (isTypingTarget(ev.target)) {
+          if (ev.key === "Escape") ev.target.blur();
+          return;
+        }
+        if (ev.code === "Space") {
+          ev.preventDefault();
+          if (wlEl.audio.paused) wlEl.audio.play().catch(() => {});
+          else wlEl.audio.pause();
+        } else if (ev.key === "x" || ev.key === "X") {
+          ev.preventDefault();
+          toggleWaveLabAB();
+        } else if (ev.key === "Escape") {
+          ev.preventDefault();
+          closeWaveLab();
+        }
+        return;
+      }
+
       if (isTypingTarget(ev.target)) {
         if (ev.key === "Escape") ev.target.blur();
         return;
