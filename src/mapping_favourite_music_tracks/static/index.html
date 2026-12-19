@@ -882,6 +882,11 @@
       border-color: rgba(245, 158, 11, 0.65);
       color: #fde047;
     }
+    .beat-toggle-btn.felt.active {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #38bdf8;
+    }
 
     .beat-pulse-dot {
       width: 7px;
@@ -1486,6 +1491,63 @@
       border-color: rgba(52, 211, 153, 0.4);
     }
 
+    .wl-now-playing-bar {
+      padding: 9px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .wl-now-playing-bar.edited {
+      background: linear-gradient(90deg, rgba(232, 121, 249, 0.18), rgba(52, 211, 153, 0.14));
+      border-bottom-color: rgba(232, 121, 249, 0.45);
+      color: #fdf4ff;
+    }
+    .wl-now-playing-bar.original {
+      background: rgba(245, 158, 11, 0.14);
+      border-bottom-color: rgba(245, 158, 11, 0.45);
+      color: #fef3c7;
+    }
+    .wl-np-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex-wrap: wrap;
+    }
+    .wl-np-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .wl-now-playing-bar.edited .wl-np-dot {
+      background: #34d399;
+      box-shadow: 0 0 8px #34d399;
+    }
+    .wl-now-playing-bar.original .wl-np-dot {
+      background: #f59e0b;
+      box-shadow: 0 0 8px #f59e0b;
+    }
+    .wl-np-meta {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 500;
+      opacity: 0.88;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(0, 0, 0, 0.28);
+    }
+    .wl-focus-btn.active {
+      background: rgba(250, 204, 21, 0.2);
+      border-color: rgba(250, 204, 21, 0.7);
+      color: #fef08a;
+    }
+
     .wl-body {
       padding: 16px 20px;
       overflow-y: auto;
@@ -1684,6 +1746,162 @@
 
     @media (max-width: 980px) {
       .wl-controls-grid { grid-template-columns: 1fr; }
+    }
+
+    /* Wave Lab Tabs & Suggested Surgical View */
+    .wl-tabs-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-bottom: 4px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .wl-tabs {
+      display: inline-flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 3px;
+    }
+    .wl-tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 13px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s;
+    }
+    .wl-tab-btn:hover { color: var(--text); }
+    .wl-tab-btn.active {
+      background: rgba(232, 121, 249, 0.18);
+      color: #f5d0fe;
+      box-shadow: inset 0 0 0 1px rgba(232, 121, 249, 0.42);
+    }
+
+    .wl-prompt-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .wl-prompt-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--vocals);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .wl-prompt-textarea {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-family: var(--sans);
+      font-size: 12.5px;
+      line-height: 1.4;
+      resize: vertical;
+      min-height: 44px;
+      outline: none;
+    }
+    .wl-prompt-textarea:focus { border-color: var(--vocals); }
+
+    .wl-xray-banner {
+      background: rgba(56, 189, 248, 0.07);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 12.2px;
+      color: #dbeafe;
+      line-height: 1.45;
+    }
+
+    .wl-preset-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 9px;
+    }
+    .wl-preset-card {
+      text-align: left;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: border-color 0.14s, background 0.14s;
+    }
+    .wl-preset-card:hover {
+      background: var(--surface-hover);
+      border-color: rgba(232, 121, 249, 0.5);
+    }
+    .wl-preset-card.active {
+      background: rgba(232, 121, 249, 0.13);
+      border-color: var(--vocals);
+      box-shadow: 0 0 0 1px rgba(232, 121, 249, 0.28);
+    }
+    .wl-preset-title {
+      font-weight: 700;
+      font-size: 12.5px;
+      color: #f8fafc;
+    }
+    .wl-preset-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    .wl-layers-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px 18px;
+    }
+    .wl-layer-item {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .wl-layer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .wl-layer-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .wl-layer-desc {
+      font-size: 10.8px;
+      color: var(--text-muted);
+    }
+
+    @media (max-width: 900px) {
+      .wl-preset-grid, .wl-layers-card { grid-template-columns: 1fr; }
     }
 
     @media (max-width: 900px) {
@@ -1895,6 +2113,9 @@
           <button class="btn btn-primary" id="wlPlayBtn" type="button">
             <span id="wlPlayLabel">Play Loop</span> <kbd>Space</kbd>
           </button>
+          <button class="btn wl-focus-btn" id="wlFocusLoopBtn" type="button" title="Loop only the emphasized peak phrase (e.g. 46.7s–50.2s) so you hear the change immediately every 3.5s">
+            Focus Peak Phrase
+          </button>
           <div class="segmented" id="wlListenSwitcher" title="Flip instantly between Edited and Original (press X to A/B toggle)">
             <button class="seg-btn active" type="button" data-mode="mix">Edited Mix</button>
             <button class="seg-btn" type="button" data-mode="orig_mix">Original Mix</button>
@@ -1906,6 +2127,17 @@
         </div>
       </div>
 
+      <div class="wl-now-playing-bar edited" id="wlNowPlayingBar">
+        <div class="wl-np-left">
+          <span class="wl-np-dot"></span>
+          <span id="wlNowPlayingText">SOURCE: EDITED MIX — Suggested Preset #1</span>
+          <span class="wl-np-meta" id="wlAudioDiffBadge">Preparing audio...</span>
+        </div>
+        <button class="btn" id="wlQuickABBtn" type="button" style="padding:4px 10px; font-size:12px;">
+          ⇄ Switch to Original <kbd>X</kbd>
+        </button>
+      </div>
+
       <div class="wl-body">
         <div class="wl-stem-gate" id="wlStemGate">
           <div style="font-weight:700; font-size:15px;">Separate Vocals to Unlock Section Wave Lab</div>
@@ -1915,7 +2147,125 @@
           <button class="btn btn-primary" id="wlExtractBtn" type="button">Separate Vocals &amp; Open Wave Lab</button>
         </div>
 
-        <div id="wlInteractiveArea" style="display:flex; flex-direction:column; gap:14px;">
+        <div id="wlInteractiveArea" style="display:flex; flex-direction:column; gap:12px;">
+          <div class="wl-tabs-bar">
+            <div class="wl-tabs" id="wlTabSwitcher">
+              <button class="wl-tab-btn active" type="button" data-tab="suggested">✦ Suggested (10ms Micro-Precision)</button>
+              <button class="wl-tab-btn" type="button" data-tab="manual">Manual Curves &amp; Sliders (20-pt)</button>
+            </div>
+            <span style="font-size:11.5px; color:var(--text-muted);">
+              Tip: Press <kbd>Space</kbd> to loop · Press <kbd>X</kbd> anytime to A/B Edited vs Original at the exact millisecond
+            </span>
+          </div>
+
+          <!-- TAB 1: SUGGESTED SURGICAL MICRO-EDITS -->
+          <div id="wlSuggestedTab" style="display:flex; flex-direction:column; gap:11px;">
+            <div class="wl-prompt-box">
+              <div class="wl-prompt-label">
+                <span>Your Direction / What You Want Tweaked on This Section</span>
+                <span style="color:var(--text-muted); font-weight:500; text-transform:none;">Saved with section so we can iterate on micro-scales</span>
+              </div>
+              <textarea
+                id="wlPromptInput"
+                class="wl-prompt-textarea"
+                rows="2"
+                placeholder="Describe what feels off or what you want to hear in specific seconds/words..."
+              ></textarea>
+            </div>
+
+            <div class="wl-xray-banner" id="wlSuggestedSummary"></div>
+
+            <!-- High-res 240-bin (~37ms) Surgical Preview Canvas -->
+            <div class="wl-curve-card">
+              <div class="wl-curve-head">
+                <div class="wl-curve-title">
+                  <span style="color:#facc15;">Micro-Scale Surgical Map (Loudness Anti-Dip · Belt Mask · Vowel Extension · Fluid Pitch)</span>
+                </div>
+                <span class="wl-curve-hint">Dashed = original · Cyan = lifted loudness · Pink = fluid pitch arc · Purple blocks = extended vowel holds · Click to seek</span>
+              </div>
+              <div class="wl-canvas-wrap" style="height:150px;">
+                <canvas class="wl-canvas" id="wlSuggestedCanvas"></canvas>
+              </div>
+            </div>
+
+            <!-- 4 One-Click Surgical Variations -->
+            <div class="wl-preset-grid" id="wlPresetGrid"></div>
+
+            <!-- 5 Individual Surgical Micro-Layer Sliders (0% .. 150%) -->
+            <div class="wl-layers-card">
+              <div class="wl-layer-item">
+                <div class="wl-layer-head">
+                  <label class="wl-layer-check">
+                    <input type="checkbox" id="wlChkPeak" checked />
+                    <span style="color:#38bdf8;">1. Peak Anti-Dip Loudness Ride</span>
+                  </label>
+                  <span class="wl-slider-val" id="wlLayerPeakVal">100%</span>
+                </div>
+                <input class="wl-range" id="wlLayerPeak" type="range" min="0" max="150" step="5" value="100" />
+                <div class="wl-layer-desc">Fixes the singer going quieter right at the top of the melodic peak (e.g. +5.2 dB at 48.0s C#5)</div>
+              </div>
+
+              <div class="wl-layer-item">
+                <div class="wl-layer-head">
+                  <label class="wl-layer-check">
+                    <input type="checkbox" id="wlChkBelt" checked />
+                    <span style="color:var(--vocals);">2. Localized Chest-Belt &amp; Open Vowel</span>
+                  </label>
+                  <span class="wl-slider-val" id="wlLayerBeltVal">100%</span>
+                </div>
+                <input class="wl-range" id="wlLayerBelt" type="range" min="0" max="150" step="5" value="100" />
+                <div class="wl-layer-desc">Adds chest thickness (220–720 Hz), belt ring (1.9–3.8 kHz) &amp; open vowel formant only on emphasized phrase</div>
+              </div>
+
+              <div class="wl-layer-item">
+                <div class="wl-layer-head">
+                  <label class="wl-layer-check">
+                    <input type="checkbox" id="wlChkGlide" checked />
+                    <span style="color:var(--pitch);">3. Fluid Pitch Glide &amp; Crest Bloom</span>
+                  </label>
+                  <span class="wl-slider-val" id="wlLayerGlideVal">100%</span>
+                </div>
+                <input class="wl-range" id="wlLayerGlide" type="range" min="0" max="150" step="5" value="100" />
+                <div class="wl-layer-desc">Enhances the fluid ~11ms pitch scoop, soaring peak lift (+1.15 st), and natural 5.6 Hz crest shimmer</div>
+              </div>
+
+              <div class="wl-layer-item">
+                <div class="wl-layer-head">
+                  <label class="wl-layer-check">
+                    <input type="checkbox" id="wlChkSustain" checked />
+                    <span style="color:#a78bfa;">4. Beat-Locked Vowel Extension &amp; Bloom</span>
+                  </label>
+                  <span class="wl-slider-val" id="wlLayerSustainVal">100%</span>
+                </div>
+                <input class="wl-range" id="wlLayerSustain" type="range" min="0" max="150" step="5" value="100" />
+                <div class="wl-layer-desc">Elastically stretches held phrase-ending vowels into silent gaps while keeping subsequent words 100% on beat</div>
+              </div>
+
+              <div class="wl-layer-item">
+                <div class="wl-layer-head">
+                  <label class="wl-layer-check">
+                    <input type="checkbox" id="wlChkCons" checked />
+                    <span style="color:#34d399;">5. 6ms Consonant &amp; Sibilance Softener</span>
+                  </label>
+                  <span class="wl-slider-val" id="wlLayerConsVal">100%</span>
+                </div>
+                <input class="wl-range" id="wlLayerCons" type="range" min="0" max="150" step="5" value="100" />
+                <div class="wl-layer-desc">Detects &amp; tames sharp 6ms s/t/k/d noise spikes (-6 to -10 dB) while keeping vowels completely open</div>
+              </div>
+
+              <div class="wl-layer-item">
+                <div class="wl-layer-head">
+                  <span>Backing Instrumental Balance</span>
+                  <span class="wl-slider-val" id="wlSugInstVal">0.0 dB</span>
+                </div>
+                <input class="wl-range" id="wlSugInst" type="range" min="-18" max="6" step="0.5" value="0" />
+                <div class="wl-layer-desc">Dip the backing beat (e.g. -4 dB) to hear subtle vocal changes clearly while keeping groove context</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 2: MANUAL CURVES & FUNDAMENTAL SLIDERS -->
+          <div id="wlManualTab" style="display:none; flex-direction:column; gap:14px;">
           <div class="wl-curves-grid">
             <!-- Curve 1: Amplitude / Loudness over section -->
             <div class="wl-curve-card">
@@ -2054,6 +2404,7 @@
 
               <div class="wl-timbre-bars" id="wlTimbreProfile"></div>
             </div>
+          </div>
           </div>
         </div>
       </div>
@@ -2258,6 +2609,7 @@
       fallbackFullPeaks: null,
       lanes: loadSavedLanes(),
       beatGridOverlay: true,
+      feltBeatHighlight: true,
       beatClickEnabled: false,
       lastClickTime: -1,
       zoomMode: "full", // "full" | "30" | "15"
@@ -2953,6 +3305,10 @@
         if (ibi >= 0.2 && ibi <= 2.0) localBpm = Math.round((60 / ibi) * 10) / 10;
       }
       const isDownbeat = dbs.some((d) => Math.abs(d - nearestTime) <= 0.025);
+      const feltArr = Array.isArray(b.felt_strength) ? b.felt_strength : null;
+      const feltStrength = feltArr && feltArr[idx] !== undefined && Number.isFinite(Number(feltArr[idx]))
+        ? Number(feltArr[idx])
+        : null;
       return {
         idx,
         nearestTime,
@@ -2962,6 +3318,7 @@
         beatInBar,
         localBpm,
         confidence: b.beat_confidence ? b.beat_confidence[idx] : null,
+        feltStrength,
       };
     }
 
@@ -3681,6 +4038,20 @@
         actions.className = "lane-header-actions";
 
         if (def.kind === "beats") {
+          const feltBtn = document.createElement("button");
+          feltBtn.type = "button";
+          feltBtn.className = `beat-toggle-btn felt ${state.feltBeatHighlight ? "active" : ""}`;
+          feltBtn.textContent = "Felt";
+          feltBtn.title = "Highlight audible felt beats in blue (saturation = drum clarity)";
+          feltBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            feltBtn.blur();
+            state.feltBeatHighlight = !state.feltBeatHighlight;
+            feltBtn.classList.toggle("active", state.feltBeatHighlight);
+            drawAllCanvases();
+            showToast(state.feltBeatHighlight ? "Felt beat highlight: ON" : "Felt beat highlight: OFF");
+          });
+
           const gridBtn = document.createElement("button");
           gridBtn.type = "button";
           gridBtn.className = `beat-toggle-btn ${state.beatGridOverlay ? "active" : ""}`;
@@ -3707,6 +4078,7 @@
             toggleBeatClick();
           });
 
+          actions.appendChild(feltBtn);
           actions.appendChild(gridBtn);
           actions.appendChild(clickBtn);
         }
@@ -4023,6 +4395,17 @@
       const beats = b.beat_times;
       const dbs = b.downbeat_times || [];
       const confs = b.beat_confidence || [];
+      const felts = Array.isArray(b.felt_strength) && b.felt_strength.length === beats.length ? b.felt_strength : null;
+      const showFelt = Boolean(state.feltBeatHighlight && felts);
+      const FELT_THRESHOLD = 0.45;
+      const feltBlueColor = (feltVal, isDb, played) => {
+        const norm = Math.max(0, Math.min(1, (feltVal - FELT_THRESHOLD) / (1 - FELT_THRESHOLD)));
+        const hue = isDb ? 200 : 208;
+        const sat = Math.round(35 + 65 * norm);
+        const light = played ? Math.round(52 + 13 * norm) : Math.round(45 + 11 * norm);
+        const alpha = played ? (0.76 + 0.24 * norm) : (0.50 + 0.34 * norm);
+        return `hsla(${hue}, ${sat}%, ${light}%, ${alpha.toFixed(2)})`;
+      };
 
       // Baseline
       ctx.strokeStyle = "rgba(255,255,255,0.08)";
@@ -4060,19 +4443,39 @@
         const barNum = findDownbeatBar(t);
         const isDb = barNum !== null;
         const conf = confs[i] !== undefined ? confs[i] : 0.85;
+        const feltVal = showFelt ? Number(felts[i]) : null;
+        const isFelt = showFelt && Number.isFinite(feltVal) && feltVal >= FELT_THRESHOLD;
+        const feltNorm = isFelt ? Math.max(0, Math.min(1, (feltVal - FELT_THRESHOLD) / (1 - FELT_THRESHOLD))) : 0;
         const played = t <= curTime;
         const isCurrent = Math.abs(t - curTime) <= 0.065;
 
         const baseBottom = h - 10;
         const maxTop = isDb ? 16 : 26;
-        const tickTop = isDb ? maxTop : baseBottom - Math.max(12, (baseBottom - maxTop) * (0.45 + 0.55 * conf));
+        const tickTop = isDb
+          ? maxTop
+          : baseBottom - Math.max(12, (baseBottom - maxTop) * (isFelt ? (0.55 + 0.45 * feltNorm) : (0.45 + 0.55 * conf)));
 
-        ctx.strokeStyle = isCurrent
-          ? "#ffffff"
-          : isDb
+        let strokeCol;
+        if (isCurrent) {
+          strokeCol = "#ffffff";
+        } else if (isFelt) {
+          strokeCol = feltBlueColor(feltVal, isDb, played);
+        } else if (showFelt) {
+          strokeCol = isDb
+            ? (played ? "rgba(253, 224, 71, 0.72)" : "rgba(253, 224, 71, 0.42)")
+            : (played ? "rgba(245, 158, 11, 0.42)" : "rgba(245, 158, 11, 0.22)");
+        } else {
+          strokeCol = isDb
             ? (played ? "#fde047" : "rgba(253, 224, 71, 0.65)")
             : (played ? "#f59e0b" : "rgba(245, 158, 11, 0.36)");
-        ctx.lineWidth = isCurrent ? 2.6 : isDb ? 2.0 : 1.25;
+        }
+
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = isCurrent
+          ? 2.6
+          : isDb
+            ? (isFelt ? 2.1 + 0.5 * feltNorm : 2.0)
+            : (isFelt ? 1.4 + 0.5 * feltNorm : 1.25);
         ctx.beginPath();
         ctx.moveTo(x, baseBottom);
         ctx.lineTo(x, tickTop);
@@ -4080,17 +4483,25 @@
 
         // Small cap dot on downbeats (and glowing ring on active beat)
         if (isDb) {
-          ctx.fillStyle = isCurrent ? "#ffffff" : (played ? "#fde047" : "rgba(253, 224, 71, 0.78)");
+          ctx.fillStyle = isCurrent
+            ? "#ffffff"
+            : isFelt
+              ? feltBlueColor(feltVal, true, played)
+              : showFelt
+                ? (played ? "rgba(253, 224, 71, 0.78)" : "rgba(253, 224, 71, 0.48)")
+                : (played ? "#fde047" : "rgba(253, 224, 71, 0.78)");
           ctx.beginPath();
-          ctx.arc(x, tickTop, isCurrent ? 3.5 : 2.5, 0, Math.PI * 2);
+          ctx.arc(x, tickTop, isCurrent ? 3.5 : (isFelt ? 2.8 : 2.4), 0, Math.PI * 2);
           ctx.fill();
 
           if (barNum === 1 || barNum % labelEvery === 0) {
-            ctx.fillStyle = played ? "rgba(253, 224, 71, 0.9)" : "rgba(148, 163, 184, 0.75)";
+            ctx.fillStyle = isFelt && played
+              ? "rgba(125, 211, 252, 0.95)"
+              : (played ? "rgba(253, 224, 71, 0.9)" : "rgba(148, 163, 184, 0.75)");
             ctx.fillText(String(barNum), Math.max(10, Math.min(w - 10, x)), 3);
           }
         } else if (isCurrent) {
-          ctx.fillStyle = "#fde047";
+          ctx.fillStyle = isFelt ? "#38bdf8" : "#fde047";
           ctx.beginPath();
           ctx.arc(x, tickTop, 3, 0, Math.PI * 2);
           ctx.fill();
@@ -4101,7 +4512,13 @@
       ctx.textAlign = "left";
       ctx.textBaseline = "bottom";
       ctx.fillStyle = "rgba(148, 163, 184, 0.65)";
-      ctx.fillText("tall = downbeat (1) · short = beat", 6, h - 1);
+      ctx.fillText(
+        showFelt
+          ? "tall = downbeat (1) · blue = felt beat (saturation = clarity) · amber = grid"
+          : "tall = downbeat (1) · short = beat",
+        6,
+        h - 1
+      );
     }
 
     function drawAltTabCanvas(canvas) {
@@ -4556,7 +4973,8 @@
             if (bi) {
               const kind = bi.isDownbeat ? "Downbeat 1" : `Beat ${bi.beatInBar}`;
               const barStr = bi.barNum > 0 ? `Bar ${bi.barNum} · ` : "";
-              label += ` · ${barStr}${kind} (${bi.localBpm} BPM)`;
+              const feltStr = bi.feltStrength !== null ? ` · Felt ${Math.round(bi.feltStrength * 100)}%` : "";
+              label += ` · ${barStr}${kind} (${bi.localBpm} BPM)${feltStr}`;
             }
           } else if (lid === "full:alt_tab") {
             const sample = getAltTabSampleAtTime(t);
@@ -4970,8 +5388,13 @@
       end: 10,
       inspect: null,
       listenMode: "mix", // "mix" | "orig_mix" | "vocals" | "orig_vocals"
-      params: defaultWaveLabParams(12),
+      params: defaultWaveLabParams(20),
+      lastNonZeroLayers: { peak_lift: 1, belt_timbre: 1, fluid_pitch: 1, vocal_sustain: 1, soft_consonants: 1 },
       blobCache: {}, // key -> objectURL
+      pcmRmsCache: {}, // key -> { peak, rms, samples }
+      focusSubLoop: false,
+      focusRangeRel: null, // [relStart, relEnd] in seconds relative to wl.start
+      lastVerifiedDiffText: "",
       renderSeq: 0,
       renderTimer: null,
       pollTimer: null,
@@ -4987,13 +5410,42 @@
       sectionNote: document.getElementById("wlSectionNote"),
       playBtn: document.getElementById("wlPlayBtn"),
       playLabel: document.getElementById("wlPlayLabel"),
+      focusLoopBtn: document.getElementById("wlFocusLoopBtn"),
       listenSwitcher: document.getElementById("wlListenSwitcher"),
       statusBadge: document.getElementById("wlStatusBadge"),
+      nowPlayingBar: document.getElementById("wlNowPlayingBar"),
+      nowPlayingText: document.getElementById("wlNowPlayingText"),
+      audioDiffBadge: document.getElementById("wlAudioDiffBadge"),
+      quickABBtn: document.getElementById("wlQuickABBtn"),
       closeBtn: document.getElementById("wlCloseBtn"),
       stemGate: document.getElementById("wlStemGate"),
       stemGateMsg: document.getElementById("wlStemGateMsg"),
       extractBtn: document.getElementById("wlExtractBtn"),
       interactiveArea: document.getElementById("wlInteractiveArea"),
+      tabSwitcher: document.getElementById("wlTabSwitcher"),
+      suggestedTab: document.getElementById("wlSuggestedTab"),
+      manualTab: document.getElementById("wlManualTab"),
+      promptInput: document.getElementById("wlPromptInput"),
+      suggestedSummary: document.getElementById("wlSuggestedSummary"),
+      suggestedCanvas: document.getElementById("wlSuggestedCanvas"),
+      presetGrid: document.getElementById("wlPresetGrid"),
+      chkPeak: document.getElementById("wlChkPeak"),
+      layerPeak: document.getElementById("wlLayerPeak"),
+      layerPeakVal: document.getElementById("wlLayerPeakVal"),
+      chkBelt: document.getElementById("wlChkBelt"),
+      layerBelt: document.getElementById("wlLayerBelt"),
+      layerBeltVal: document.getElementById("wlLayerBeltVal"),
+      chkGlide: document.getElementById("wlChkGlide"),
+      layerGlide: document.getElementById("wlLayerGlide"),
+      layerGlideVal: document.getElementById("wlLayerGlideVal"),
+      chkSustain: document.getElementById("wlChkSustain"),
+      layerSustain: document.getElementById("wlLayerSustain"),
+      layerSustainVal: document.getElementById("wlLayerSustainVal"),
+      chkCons: document.getElementById("wlChkCons"),
+      layerCons: document.getElementById("wlLayerCons"),
+      layerConsVal: document.getElementById("wlLayerConsVal"),
+      sugInst: document.getElementById("wlSugInst"),
+      sugInstVal: document.getElementById("wlSugInstVal"),
       gainCanvas: document.getElementById("wlGainCanvas"),
       pitchCanvas: document.getElementById("wlPitchCanvas"),
       resetGainCurveBtn: document.getElementById("wlResetGainCurveBtn"),
@@ -5021,8 +5473,18 @@
       saveBtn: document.getElementById("wlSaveBtn"),
     };
 
-    function defaultWaveLabParams(numPoints = 12) {
+    function defaultWaveLabParams(numPoints = 20) {
       return {
+        active_tab: "suggested",
+        preset_id: "",
+        prompt_note: "",
+        suggested_layers: {
+          peak_lift: 0,
+          belt_timbre: 0,
+          fluid_pitch: 0,
+          vocal_sustain: 0,
+          soft_consonants: 0,
+        },
         vocal_gain_db: 0,
         inst_gain_db: 0,
         compression: 0,
@@ -5040,6 +5502,10 @@
     function hasWaveLabEdits(lab) {
       if (!lab || typeof lab !== "object") return false;
       if (lab.takeaway && String(lab.takeaway).trim()) return true;
+      if (lab.prompt_note && String(lab.prompt_note).trim()) return true;
+      if (lab.suggested_layers && typeof lab.suggested_layers === "object") {
+        if (Object.values(lab.suggested_layers).some((v) => Math.abs(Number(v) || 0) > 0.01)) return true;
+      }
       const nums = [
         lab.vocal_gain_db,
         lab.inst_gain_db,
@@ -5065,10 +5531,67 @@
 
     function clearWaveLabBlobs(keepOriginals = false) {
       for (const [k, url] of Object.entries(wl.blobCache)) {
-        if (keepOriginals && (k === "orig_mix_0" || k === "orig_vocals")) continue;
+        if (keepOriginals && (k === "orig_mix_0.0" || k === "orig_vocals")) continue;
         URL.revokeObjectURL(url);
         delete wl.blobCache[k];
+        delete wl.pcmRmsCache[k];
       }
+    }
+
+    function countActiveEdits() {
+      const p = wl.params;
+      let count = 0;
+      const sl = p.suggested_layers || {};
+      Object.values(sl).forEach((v) => { if (Math.abs(Number(v) || 0) > 0.01) count++; });
+      if (Math.abs(Number(p.vocal_gain_db) || 0) > 0.05) count++;
+      if (Math.abs(Number(p.compression) || 0) > 0.01) count++;
+      if (Math.abs(Number(p.pitch_semitones) || 0) > 0.05) count++;
+      if (Math.abs(Number(p.formant_semitones) || 0) > 0.05) count++;
+      if (Math.abs(Number(p.effort) || 0) > 0.01) count++;
+      if (Math.abs(Number(p.consonants) || 0) > 0.01) count++;
+      if (Math.abs(Number(p.air) || 0) > 0.01) count++;
+      if ((p.gain_deltas_db || []).some((v) => Math.abs(Number(v) || 0) > 0.05)) count++;
+      if ((p.pitch_deltas_st || []).some((v) => Math.abs(Number(v) || 0) > 0.05)) count++;
+      return count;
+    }
+
+    function updateNowPlayingBanner() {
+      if (!wlEl.nowPlayingBar) return;
+      const isOrig = wl.listenMode === "orig_mix" || wl.listenMode === "orig_vocals";
+      const isVocSolo = wl.listenMode === "vocals" || wl.listenMode === "orig_vocals";
+      wlEl.nowPlayingBar.className = `wl-now-playing-bar ${isOrig ? "original" : "edited"}`;
+
+      if (isOrig) {
+        wlEl.nowPlayingText.textContent = `⚪ ACTIVE AUDIO: UNMODIFIED ORIGINAL ${isVocSolo ? "(VOCALS SOLO)" : "(FULL MIX)"} — Edits temporarily bypassed`;
+        wlEl.audioDiffBadge.textContent = "Original baseline";
+        wlEl.quickABBtn.innerHTML = `⇄ Switch Back to Edited <kbd>X</kbd>`;
+      } else {
+        const activeCount = countActiveEdits();
+        let presetLabel = "Custom Tweaks";
+        if (wl.inspect && wl.inspect.suggested && Array.isArray(wl.inspect.suggested.presets)) {
+          const found = wl.inspect.suggested.presets.find((pr) => pr.id === wl.params.preset_id);
+          if (found) presetLabel = found.title;
+        }
+        if (activeCount === 0) {
+          wlEl.nowPlayingText.textContent = `🔊 ACTIVE AUDIO: EDITED ${isVocSolo ? "VOCALS" : "MIX"} (0 edits active — currently flat)`;
+        } else {
+          wlEl.nowPlayingText.textContent = `🔊 ACTIVE AUDIO: EDITED ${isVocSolo ? "VOCALS SOLO" : "MIX"} — ${presetLabel}`;
+        }
+        wlEl.audioDiffBadge.textContent = wl.lastVerifiedDiffText || `${activeCount} active layer${activeCount === 1 ? "" : "s"}`;
+        wlEl.quickABBtn.innerHTML = `⇄ Compare vs Original <kbd>X</kbd>`;
+      }
+    }
+
+    function ensureEditedListenMode() {
+      if (wl.listenMode === "orig_mix") {
+        wl.listenMode = "mix";
+      } else if (wl.listenMode === "orig_vocals") {
+        wl.listenMode = "vocals";
+      }
+      wlEl.listenSwitcher.querySelectorAll(".seg-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.mode === wl.listenMode);
+      });
+      updateNowPlayingBanner();
     }
 
     function setWaveLabStatus(kind, text) {
@@ -5076,8 +5599,46 @@
       wlEl.statusBadge.textContent = text;
     }
 
+    function setWaveLabTab(tabName) {
+      const tab = tabName === "manual" ? "manual" : "suggested";
+      wl.params.active_tab = tab;
+      wlEl.tabSwitcher.querySelectorAll(".wl-tab-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === tab);
+      });
+      wlEl.suggestedTab.style.display = tab === "suggested" ? "flex" : "none";
+      wlEl.manualTab.style.display = tab === "manual" ? "flex" : "none";
+      requestAnimationFrame(() => drawWaveLabCanvases());
+    }
+
     function syncWaveLabControlsFromParams() {
       const p = wl.params;
+      setWaveLabTab(p.active_tab || "suggested");
+
+      const sl = p.suggested_layers || {};
+      const syncLayer = (key, chkEl, rangeEl, valEl) => {
+        const v = Number(sl[key] || 0);
+        const pct = Math.round(v * 100);
+        chkEl.checked = pct > 0;
+        rangeEl.value = String(pct);
+        valEl.textContent = `${pct}%`;
+        if (v > 0.01) wl.lastNonZeroLayers[key] = v;
+      };
+      syncLayer("peak_lift", wlEl.chkPeak, wlEl.layerPeak, wlEl.layerPeakVal);
+      syncLayer("belt_timbre", wlEl.chkBelt, wlEl.layerBelt, wlEl.layerBeltVal);
+      syncLayer("fluid_pitch", wlEl.chkGlide, wlEl.layerGlide, wlEl.layerGlideVal);
+      syncLayer("vocal_sustain", wlEl.chkSustain, wlEl.layerSustain, wlEl.layerSustainVal);
+      syncLayer("soft_consonants", wlEl.chkCons, wlEl.layerCons, wlEl.layerConsVal);
+
+      wlEl.sugInst.value = String(p.inst_gain_db);
+      wlEl.sugInstVal.textContent = `${p.inst_gain_db >= 0 ? "+" : ""}${Number(p.inst_gain_db).toFixed(1)} dB`;
+      wlEl.promptInput.value = p.prompt_note || "";
+
+      if (wlEl.presetGrid) {
+        wlEl.presetGrid.querySelectorAll(".wl-preset-card").forEach((card) => {
+          card.classList.toggle("active", card.dataset.presetId === p.preset_id);
+        });
+      }
+
       wlEl.vocalGain.value = String(p.vocal_gain_db);
       wlEl.vocalGainVal.textContent = `${p.vocal_gain_db >= 0 ? "+" : ""}${Number(p.vocal_gain_db).toFixed(1)} dB`;
 
@@ -5162,6 +5723,10 @@
       wl.end = Math.max(wl.start + 0.5, Number(sectionItem.end) || wl.start + 8);
       wl.inspect = null;
       wl.listenMode = "mix";
+      wl.focusSubLoop = false;
+      wl.focusRangeRel = null;
+      wl.lastVerifiedDiffText = "";
+      wlEl.focusLoopBtn.classList.remove("active");
 
       const track = state.tracks.find((t) => t.id === wl.trackId);
       const lenS = (wl.end - wl.start).toFixed(1);
@@ -5171,11 +5736,21 @@
         ? `Section note: "${sectionItem.note}"`
         : "Drag curve points or sliders to test amplitude, pitch, and vocal timbre changes";
 
-      // Load saved wave_lab params if present
-      const base = defaultWaveLabParams(12);
-      if (sectionItem.wave_lab && typeof sectionItem.wave_lab === "object") {
+      // Load saved wave_lab params if present; otherwise default to Suggested Preset #1!
+      const base = defaultWaveLabParams(20);
+      const isJbilyTarget = wl.trackId === "0kqDwFKOCqfgsliM0XdkQA" && wl.start <= 48.2 && wl.end >= 47.0;
+      if (isJbilyTarget) {
+        base.prompt_note =
+          "47–49s 'love you' repeat: fix voice going quieter at top of peak, make it belt-able with nice fluid pitch, extend vocal sustain across gaps, and soften consonants (keep 42–45s spoken-sung natural).";
+      }
+
+      const hasSaved = sectionItem.wave_lab && typeof sectionItem.wave_lab === "object";
+      if (hasSaved) {
         const saved = sectionItem.wave_lab;
         Object.assign(base, {
+          active_tab: saved.active_tab === "manual" ? "manual" : "suggested",
+          preset_id: saved.preset_id || "",
+          prompt_note: saved.prompt_note || base.prompt_note || "",
           vocal_gain_db: Number(saved.vocal_gain_db) || 0,
           inst_gain_db: Number(saved.inst_gain_db) || 0,
           compression: Number(saved.compression) || 0,
@@ -5186,12 +5761,32 @@
           air: Number(saved.air) || 0,
           takeaway: saved.takeaway || "",
         });
+        if (saved.suggested_layers && typeof saved.suggested_layers === "object") {
+          base.suggested_layers = {
+            peak_lift: Number(saved.suggested_layers.peak_lift) || 0,
+            belt_timbre: Number(saved.suggested_layers.belt_timbre) || 0,
+            fluid_pitch: Number(saved.suggested_layers.fluid_pitch) || 0,
+            vocal_sustain: Number(saved.suggested_layers.vocal_sustain) || 0,
+            soft_consonants: Number(saved.suggested_layers.soft_consonants) || 0,
+          };
+        }
         if (Array.isArray(saved.gain_deltas_db) && saved.gain_deltas_db.length > 0) {
           base.gain_deltas_db = saved.gain_deltas_db.map((v) => Number(v) || 0);
         }
         if (Array.isArray(saved.pitch_deltas_st) && saved.pitch_deltas_st.length > 0) {
           base.pitch_deltas_st = saved.pitch_deltas_st.map((v) => Number(v) || 0);
         }
+      } else {
+        // Auto-engage Recommended Suggested Preset #1 on fresh open so user can immediately hit Space + X!
+        base.active_tab = "suggested";
+        base.preset_id = "full_belt_fluid_sustain";
+        base.suggested_layers = {
+          peak_lift: 1.0,
+          belt_timbre: 1.0,
+          fluid_pitch: 1.0,
+          vocal_sustain: 1.0,
+          soft_consonants: 1.0,
+        };
       }
       wl.params = base;
       syncWaveLabControlsFromParams();
@@ -5264,10 +5859,49 @@
           <span>Air ${tp.air_pct ?? 0}%</span>
         `;
 
+        if (!data.suggested) {
+          wlEl.suggestedSummary.innerHTML =
+            `<strong style="color:#fca5a5;">⚠️ Stale backend server detected:</strong> Restart <code>annotate-tracks</code> so the new 10ms Suggested DSP engine loads.`;
+        } else {
+          renderWaveLabSuggestedUI(data.suggested);
+        }
+
+        // Compute Focus Phrase range (e.g. 46.7s - 50.2s on Just Because I Love You, or around main highlight)
+        const dur = Math.max(1, wl.end - wl.start);
+        if (wl.trackId === "0kqDwFKOCqfgsliM0XdkQA" && wl.start <= 47.0 && wl.end >= 49.5) {
+          const r0 = Math.max(0, 46.65 - wl.start);
+          const r1 = Math.min(dur, 50.25 - wl.start);
+          wl.focusRangeRel = [r0, r1];
+          wlEl.focusLoopBtn.style.display = "inline-flex";
+          wlEl.focusLoopBtn.textContent = `🎯 Loop 46.7–50.2s Only`;
+          // Auto-enable Focus Phrase loop on this 9s section so user hears 47-49s immediately without waiting 5s!
+          wl.focusSubLoop = true;
+          wlEl.focusLoopBtn.classList.add("active");
+        } else if (dur > 5.0) {
+          const hls = (data.suggested && data.suggested.highlights) || [];
+          if (hls.length >= 2) {
+            const r0 = Math.max(0, hls[1].start_s - 0.25 - wl.start);
+            const r1 = Math.min(dur, hls[1].end_s + 0.35 - wl.start);
+            wl.focusRangeRel = [r0, r1];
+            wlEl.focusLoopBtn.style.display = "inline-flex";
+            wlEl.focusLoopBtn.textContent = `🎯 Focus Peak Phrase`;
+          } else {
+            wl.focusRangeRel = [Math.max(0, dur * 0.4), dur];
+            wlEl.focusLoopBtn.style.display = "inline-flex";
+            wlEl.focusLoopBtn.textContent = `🎯 Focus 2nd Half`;
+          }
+        } else {
+          wlEl.focusLoopBtn.style.display = "none";
+        }
+
+        updateNowPlayingBanner();
         requestAnimationFrame(() => {
           drawWaveLabCanvases();
         });
         await renderWaveLabAudio(false);
+        if (wl.focusSubLoop && wl.focusRangeRel) {
+          wlEl.audio.currentTime = wl.focusRangeRel[0];
+        }
       } catch (err) {
         setWaveLabStatus("", "Error");
         showToast(err.message || "Wave Lab failed to load");
@@ -5291,13 +5925,60 @@
     }
 
     function scheduleWaveLabRender(delayMs = 200) {
+      // Automatically switch out of Original bypass whenever the user changes any preset, layer, slider, or curve!
+      ensureEditedListenMode();
       // Invalidate edited caches; keep pure original caches intact for instant A/B
       clearWaveLabBlobs(true);
+      wl.lastVerifiedDiffText = "Rendering changes...";
+      updateNowPlayingBanner();
       clearTimeout(wl.renderTimer);
       setWaveLabStatus("busy", "Updating wave...");
       wl.renderTimer = setTimeout(() => {
         renderWaveLabAudio(!wlEl.audio.paused);
       }, delayMs);
+    }
+
+    function measureWavPcmSummary(arrayBuf) {
+      if (!arrayBuf || arrayBuf.byteLength <= 44) return null;
+      const pcm = new Int16Array(arrayBuf, 44);
+      // Downsample by 16 for <0.5ms fingerprint + RMS calculation
+      const step = 16;
+      const len = Math.floor(pcm.length / step);
+      const sub = new Float32Array(len);
+      let sumSq = 0;
+      for (let i = 0; i < len; i++) {
+        const v = pcm[i * step] / 32768.0;
+        sub[i] = v;
+        sumSq += v * v;
+      }
+      return { rms: Math.sqrt(sumSq / Math.max(1, len)), sub };
+    }
+
+    async function ensureOriginalBaselineSummary(isVocSolo) {
+      const origMode = isVocSolo ? "orig_vocals" : "orig_mix";
+      const origKey = cacheKeyForMode(origMode);
+      if (wl.pcmRmsCache[origKey]) return wl.pcmRmsCache[origKey];
+      try {
+        const resp = await fetch(`/api/wave-lab/${encodeURIComponent(wl.trackId)}/render`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            start: wl.start,
+            end: wl.end,
+            params: { ...wl.params, listen_mode: origMode },
+          }),
+        });
+        if (!resp.ok) return null;
+        const buf = await resp.arrayBuffer();
+        const summary = measureWavPcmSummary(buf);
+        wl.pcmRmsCache[origKey] = summary;
+        if (!wl.blobCache[origKey]) {
+          wl.blobCache[origKey] = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+        }
+        return summary;
+      } catch {
+        return null;
+      }
     }
 
     function cacheKeyForMode(mode) {
@@ -5315,12 +5996,14 @@
 
       if (wl.blobCache[key]) {
         swapWaveLabAudioUrl(wl.blobCache[key], prevTime, wasPlaying);
-        setWaveLabStatus("ready", mode.startsWith("orig") ? "Original" : "Ready");
+        setWaveLabStatus("ready", mode.startsWith("orig") ? "Original Active" : "Edited Active");
+        updateNowPlayingBanner();
         return;
       }
 
       const seq = ++wl.renderSeq;
       setWaveLabStatus("busy", "Rendering...");
+      updateNowPlayingBanner();
       try {
         const resp = await fetch(`/api/wave-lab/${encodeURIComponent(wl.trackId)}/render`, {
           method: "POST",
@@ -5335,12 +6018,33 @@
           }),
         });
         if (!resp.ok) throw new Error("Render failed");
-        const blob = await resp.blob();
+        const buf = await resp.arrayBuffer();
         if (!wl.open || seq !== wl.renderSeq) return;
+        const curSummary = measureWavPcmSummary(buf);
+        wl.pcmRmsCache[key] = curSummary;
+        const blob = new Blob([buf], { type: "audio/wav" });
         const objUrl = URL.createObjectURL(blob);
         wl.blobCache[key] = objUrl;
         swapWaveLabAudioUrl(objUrl, wlEl.audio.currentTime || prevTime, wasPlaying);
-        setWaveLabStatus("ready", mode.startsWith("orig") ? "Original" : "Edited Ready");
+
+        if (!mode.startsWith("orig") && curSummary) {
+          const isVocSolo = mode === "vocals";
+          const origSummary = await ensureOriginalBaselineSummary(isVocSolo);
+          if (origSummary && curSummary.sub.length === origSummary.sub.length) {
+            let diffSq = 0;
+            for (let i = 0; i < curSummary.sub.length; i++) {
+              const d = curSummary.sub[i] - origSummary.sub[i];
+              diffSq += d * d;
+            }
+            const diffRms = Math.sqrt(diffSq / Math.max(1, curSummary.sub.length));
+            const relPct = Math.min(999, Math.round((diffRms / Math.max(1e-4, origSummary.rms)) * 100));
+            wl.lastVerifiedDiffText = relPct > 0
+              ? `✓ Verified audio change (${relPct}% wave delta vs Original)`
+              : `Identical to Original (0% delta)`;
+          }
+        }
+        setWaveLabStatus("ready", mode.startsWith("orig") ? "Original Active" : "Edited Active");
+        updateNowPlayingBanner();
       } catch {
         if (seq === wl.renderSeq) setWaveLabStatus("", "Render error");
       }
@@ -5381,6 +6085,7 @@
       wlEl.listenSwitcher.querySelectorAll(".seg-btn").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.mode === mode);
       });
+      updateNowPlayingBanner();
       renderWaveLabAudio(!wlEl.audio.paused);
     }
 
@@ -5406,10 +6111,190 @@
       return { ctx, w, h };
     }
 
+    function renderWaveLabSuggestedUI(suggested) {
+      if (!suggested) return;
+      wlEl.suggestedSummary.textContent = suggested.summary_note || "";
+      const presets = suggested.presets || [];
+      wlEl.presetGrid.innerHTML = "";
+      presets.forEach((pr) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `wl-preset-card ${wl.params.preset_id === pr.id ? "active" : ""}`;
+        btn.dataset.presetId = pr.id;
+        btn.innerHTML = `
+          <div class="wl-preset-title">${escapeHtml(pr.title)}</div>
+          <div class="wl-preset-sub">${escapeHtml(pr.subtitle)}</div>
+        `;
+        btn.addEventListener("click", () => {
+          btn.blur();
+          wl.params.preset_id = pr.id;
+          wl.params.suggested_layers = { ...pr.layers };
+          wl.listenMode = "mix";
+          syncWaveLabControlsFromParams();
+          drawWaveLabCanvases();
+          scheduleWaveLabRender(60);
+        });
+        wlEl.presetGrid.appendChild(btn);
+      });
+    }
+
     function drawWaveLabCanvases() {
       if (!wl.open || !wl.inspect) return;
-      drawWaveLabGainCanvas();
-      drawWaveLabPitchCanvas();
+      if (wl.params.active_tab === "suggested") {
+        drawWaveLabSuggestedCanvas();
+      } else {
+        drawWaveLabGainCanvas();
+        drawWaveLabPitchCanvas();
+      }
+    }
+
+    function drawWaveLabSuggestedCanvas() {
+      const { ctx, w, h } = setupHiDPICanvas(wlEl.suggestedCanvas);
+      ctx.clearRect(0, 0, w, h);
+      const data = wl.inspect;
+      const sug = data.suggested || {};
+      const curves = sug.curves || {};
+      const plotW = Math.max(10, w - WL_PAD_L - WL_PAD_R);
+      const plotH = Math.max(10, h - WL_PAD_T - WL_PAD_B);
+      const dur = Math.max(0.1, wl.end - wl.start);
+
+      const xOfNorm = (norm) => WL_PAD_L + Math.max(0, Math.min(1, norm)) * plotW;
+      const xOfAbs = (tAbs) => xOfNorm((tAbs - wl.start) / dur);
+
+      // Highlighted phrase callouts (e.g. spoken-sung 1st pass vs 47-49s belted peak)
+      (sug.highlights || []).forEach((hl) => {
+        const x0 = xOfAbs(hl.start_s);
+        const x1 = xOfAbs(hl.end_s);
+        if (x1 > x0 + 2) {
+          ctx.fillStyle = hl.color || "rgba(232,121,249,0.14)";
+          ctx.fillRect(x0, WL_PAD_T, x1 - x0, plotH);
+          ctx.font = "10px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+          ctx.fillStyle = "#cbd5e1";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "top";
+          ctx.fillText(hl.label, x0 + 4, WL_PAD_T + 3);
+        }
+      });
+
+      // Purple vowel-extension hold indicators at the bottom of the plot
+      const sl = wl.params.suggested_layers || {};
+      if ((sl.vocal_sustain || 0) > 0.01) {
+        (sug.stretch_zones || []).forEach((sz) => {
+          const xv = xOfAbs(sz.vowel_end_s);
+          const xg = xOfAbs(sz.gap_end_s);
+          if (xg > xv + 1) {
+            ctx.fillStyle = "rgba(167, 139, 250, 0.30)";
+            ctx.fillRect(xv, WL_PAD_T + plotH - 12, (xg - xv) * Math.min(1.1, sl.vocal_sustain), 10);
+          }
+        });
+      }
+
+      // Subtle isolated vocal waveform silhouette
+      const peaks = data.vocal_peaks || [];
+      if (peaks.length > 0) {
+        const barW = plotW / peaks.length;
+        const midY = WL_PAD_T + plotH * 0.56;
+        ctx.fillStyle = "rgba(148, 163, 184, 0.13)";
+        for (let i = 0; i < peaks.length; i++) {
+          const ampH = peaks[i] * plotH * 0.36;
+          ctx.fillRect(WL_PAD_L + i * barW, midY - ampH, Math.max(1, barW - 0.4), ampH * 2);
+        }
+      }
+
+      // Split visual space nicely: Loudness (dB) + Pitch (MIDI) overlaid at 240-bin (~37ms) precision!
+      const baseLoud = data.loudness_db || [];
+      const liftLoud = curves.gain_lift_db || [];
+      const dbMin = -20, dbMax = 14;
+      const yOfDb = (db) => WL_PAD_T + (1 - (Math.max(dbMin, Math.min(dbMax, db)) - dbMin) / (dbMax - dbMin)) * plotH;
+
+      // Left axis labels
+      ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      [-12, 0, 8].forEach((db) => {
+        const y = yOfDb(db);
+        ctx.strokeStyle = "rgba(255,255,255,0.05)";
+        ctx.beginPath();
+        ctx.moveTo(WL_PAD_L, y);
+        ctx.lineTo(w - WL_PAD_R, y);
+        ctx.stroke();
+        ctx.fillStyle = "#64748b";
+        ctx.fillText(`${db > 0 ? "+" : ""}${db}dB`, WL_PAD_L - 5, y);
+      });
+
+      // Original loudness (dashed)
+      if (baseLoud.length > 1) {
+        ctx.save();
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.55)";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        baseLoud.forEach((db, i) => {
+          const x = xOfNorm(i / (baseLoud.length - 1));
+          const y = yOfDb(db);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.restore();
+
+        // Surgically lifted loudness (solid cyan)
+        const kPeak = Number(sl.peak_lift || 0);
+        const kBelt = Number(sl.belt_timbre || 0);
+        const beltArr = curves.belt_mask || [];
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        baseLoud.forEach((db, i) => {
+          const lift = kPeak * (liftLoud[i] || 0) + kBelt * 1.6 * (beltArr[i] || 0);
+          const x = xOfNorm(i / (baseLoud.length - 1));
+          const y = yOfDb(db + lift);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+
+      // High-res Pitch trace: original (dashed faint pink) vs fluid-enhanced (bright pink)
+      const rawPitch = data.pitch_midi || [];
+      const glidePitch = curves.pitch_glide_st || [];
+      const mMin = (data.midi_min ?? 56) - 3;
+      const mMax = (data.midi_max ?? 75) + 3;
+      const yOfMidi = (m) => WL_PAD_T + (1 - (Math.max(mMin, Math.min(mMax, m)) - mMin) / (mMax - mMin)) * plotH;
+
+      if (rawPitch.length > 1) {
+        ctx.save();
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = "rgba(244, 114, 182, 0.38)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        let down = false;
+        rawPitch.forEach((m, i) => {
+          if (m === null || m === undefined) { down = false; return; }
+          const x = xOfNorm(i / (rawPitch.length - 1));
+          const y = yOfMidi(m);
+          if (!down) { ctx.moveTo(x, y); down = true; }
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.restore();
+
+        const kGlide = Number(sl.fluid_pitch || 0);
+        ctx.strokeStyle = "#f472b6";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        let down2 = false;
+        rawPitch.forEach((m, i) => {
+          if (m === null || m === undefined) { down2 = false; return; }
+          const x = xOfNorm(i / (rawPitch.length - 1));
+          const y = yOfMidi(m + kGlide * (glidePitch[i] || 0));
+          if (!down2) { ctx.moveTo(x, y); down2 = true; }
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+
+      drawWaveLabPlayheadAndTicks(ctx, w, h, plotW, plotH);
     }
 
     function drawWaveLabGainCanvas() {
@@ -5647,6 +6532,17 @@
         ctx.fillText(fmtTime(wl.start + frac * dur), x, h - 2);
       }
 
+      // Draw Focus Sub-Loop bracket if active
+      if (wl.focusSubLoop && wl.focusRangeRel) {
+        const f0 = Math.max(0, Math.min(1, wl.focusRangeRel[0] / dur));
+        const f1 = Math.max(0, Math.min(1, wl.focusRangeRel[1] / dur));
+        const fx0 = WL_PAD_L + f0 * plotW;
+        const fx1 = WL_PAD_L + f1 * plotW;
+        ctx.strokeStyle = "rgba(250, 204, 21, 0.85)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(fx0, WL_PAD_T, Math.max(2, fx1 - fx0), plotH);
+      }
+
       // Moving playhead inside loop
       const cur = wlEl.audio.currentTime || 0;
       const frac = Math.max(0, Math.min(1, cur / dur));
@@ -5788,13 +6684,97 @@
     bindWaveLabCanvas(wlEl.gainCanvas, "gain");
     bindWaveLabCanvas(wlEl.pitchCanvas, "pitch");
 
+    wlEl.suggestedCanvas.addEventListener("pointerdown", (ev) => {
+      if (!wl.inspect) return;
+      const rect = wlEl.suggestedCanvas.getBoundingClientRect();
+      const mx = ev.clientX - rect.left;
+      const plotW = Math.max(10, rect.width - WL_PAD_L - WL_PAD_R);
+      if (mx >= WL_PAD_L && mx <= WL_PAD_L + plotW) {
+        const frac = Math.max(0, Math.min(1, (mx - WL_PAD_L) / plotW));
+        const dur = wlEl.audio.duration || (wl.end - wl.start);
+        if (dur > 0) wlEl.audio.currentTime = frac * dur;
+        drawWaveLabCanvases();
+      }
+    });
+
+    wlEl.tabSwitcher.querySelectorAll(".wl-tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        btn.blur();
+        setWaveLabTab(btn.dataset.tab);
+      });
+    });
+
+    function bindSuggestedLayerControl(key, chkEl, rangeEl) {
+      chkEl.addEventListener("change", () => {
+        if (chkEl.checked) {
+          wl.params.suggested_layers[key] = wl.lastNonZeroLayers[key] || 1.0;
+        } else {
+          if ((wl.params.suggested_layers[key] || 0) > 0.01) {
+            wl.lastNonZeroLayers[key] = wl.params.suggested_layers[key];
+          }
+          wl.params.suggested_layers[key] = 0;
+        }
+        wl.params.preset_id = "custom";
+        syncWaveLabControlsFromParams();
+        drawWaveLabCanvases();
+        scheduleWaveLabRender(100);
+      });
+      rangeEl.addEventListener("input", () => {
+        const val = Number(rangeEl.value) / 100;
+        wl.params.suggested_layers[key] = val;
+        if (val > 0.01) wl.lastNonZeroLayers[key] = val;
+        wl.params.preset_id = "custom";
+        syncWaveLabControlsFromParams();
+        drawWaveLabCanvases();
+        scheduleWaveLabRender(160);
+      });
+    }
+
+    bindSuggestedLayerControl("peak_lift", wlEl.chkPeak, wlEl.layerPeak);
+    bindSuggestedLayerControl("belt_timbre", wlEl.chkBelt, wlEl.layerBelt);
+    bindSuggestedLayerControl("fluid_pitch", wlEl.chkGlide, wlEl.layerGlide);
+    bindSuggestedLayerControl("vocal_sustain", wlEl.chkSustain, wlEl.layerSustain);
+    bindSuggestedLayerControl("soft_consonants", wlEl.chkCons, wlEl.layerCons);
+
+    wlEl.sugInst.addEventListener("input", () => {
+      wl.params.inst_gain_db = Number(wlEl.sugInst.value);
+      syncWaveLabControlsFromParams();
+      scheduleWaveLabRender(160);
+    });
+    wlEl.promptInput.addEventListener("input", () => {
+      wl.params.prompt_note = wlEl.promptInput.value;
+    });
+
     function waveLabAnimLoop() {
       if (wl.open && !wlEl.audio.paused) {
+        if (wl.focusSubLoop && wl.focusRangeRel) {
+          const [r0, r1] = wl.focusRangeRel;
+          if (wlEl.audio.currentTime >= r1 || wlEl.audio.currentTime < r0 - 0.05) {
+            wlEl.audio.currentTime = r0;
+          }
+        }
         drawWaveLabCanvases();
       }
       requestAnimationFrame(waveLabAnimLoop);
     }
     requestAnimationFrame(waveLabAnimLoop);
+
+    wlEl.quickABBtn.addEventListener("click", () => {
+      wlEl.quickABBtn.blur();
+      toggleWaveLabAB();
+    });
+
+    wlEl.focusLoopBtn.addEventListener("click", () => {
+      wlEl.focusLoopBtn.blur();
+      wl.focusSubLoop = !wl.focusSubLoop;
+      wlEl.focusLoopBtn.classList.toggle("active", wl.focusSubLoop);
+      if (wl.focusSubLoop && wl.focusRangeRel) {
+        if (wlEl.audio.currentTime < wl.focusRangeRel[0] || wlEl.audio.currentTime > wl.focusRangeRel[1]) {
+          wlEl.audio.currentTime = wl.focusRangeRel[0];
+        }
+      }
+      drawWaveLabCanvases();
+    });
 
     wlEl.audio.addEventListener("play", () => { wlEl.playLabel.textContent = "Pause Loop"; });
     wlEl.audio.addEventListener("pause", () => { wlEl.playLabel.textContent = "Play Loop"; drawWaveLabCanvases(); });
@@ -5893,15 +6873,19 @@
     });
 
     wlEl.resetAllBtn.addEventListener("click", () => {
-      const n = wl.inspect ? wl.inspect.num_points : 12;
+      const n = wl.inspect ? wl.inspect.num_points : 20;
       const keepTakeaway = wl.params.takeaway;
+      const keepPrompt = wl.params.prompt_note;
+      const keepTab = wl.params.active_tab;
       wl.params = defaultWaveLabParams(n);
       wl.params.takeaway = keepTakeaway;
+      wl.params.prompt_note = keepPrompt;
+      wl.params.active_tab = keepTab;
       wl.listenMode = "mix";
       syncWaveLabControlsFromParams();
       drawWaveLabCanvases();
       scheduleWaveLabRender(80);
-      showToast("Reset all Wave Lab sliders and curves to original");
+      showToast("Reset all Wave Lab layers, sliders, and curves to flat original");
     });
 
     wlEl.saveBtn.addEventListener("click", async () => {

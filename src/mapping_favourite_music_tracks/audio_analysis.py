@@ -867,6 +867,134 @@ def ensure_alt_tab_predictions(
     return payload
 
 
+def _extract_felt_beat_strength(
+    audio: np.ndarray,
+    beat_times: list[float],
+    sample_rate: int = 16000,
+) -> list[float]:
+    """Score each neural beat (0..1) by how clearly a drum/percussive hit cuts through the mix."""
+    if not beat_times:
+        return []
+    if audio.ndim == 2:
+        mono = np.mean(audio, axis=0) if audio.shape[0] <= 2 else np.mean(audio, axis=1)
+    else:
+        mono = audio
+    mono = np.asarray(mono, dtype=np.float32)
+    if mono.size == 0:
+        return [0.0] * len(beat_times)
+
+    target_sr = 16000
+    if sample_rate != target_sr:
+        g = math.gcd(target_sr, sample_rate)
+        sig = resample_poly(mono, target_sr // g, sample_rate // g).astype(np.float32, copy=False)
+    else:
+        sig = mono
+
+    rms_all = float(np.sqrt(np.mean(sig.astype(np.float64) ** 2) + 1e-12))
+    sig = sig / max(rms_all, 1e-6) * 0.15
+
+    hop = 256  # 16 ms frames
+    freqs, times, Z = stft(sig, fs=target_sr, nperseg=512, noverlap=512 - hop)
+    mag = np.abs(Z)
+    if mag.shape[1] == 0:
+        return [0.0] * len(beat_times)
+
+    # Harmonic-Percussive separation: vertical spikes (drums/transients) vs horizontal chords
+    H = median_filter(mag, size=(1, 13))
+    P = median_filter(mag, size=(13, 1))
+    mask_p = (P * P) / (H * H + P * P + 1e-12)
+    P_mag = mag * mask_p
+    H_mag = mag * (1.0 - mask_p)
+
+    p_rms = np.sqrt(np.mean(P_mag * P_mag, axis=0))
+    h_rms = np.sqrt(np.mean(H_mag * H_mag, axis=0))
+    p_share = p_rms / (p_rms + h_rms + 1e-9)
+
+    # Positive log-magnitude percussive onset flux in kick (40-180 Hz) and snap/snare (200-7500 Hz)
+    lp = np.log1p(20.0 * P_mag)
+    d_lp = np.maximum(0.0, np.diff(lp, axis=1, prepend=lp[:, :1]))
+    kick_mask = (freqs >= 40.0) & (freqs <= 180.0)
+    snap_mask = (freqs >= 200.0) & (freqs <= 7500.0)
+    fl_kick = d_lp[kick_mask].mean(axis=0) if kick_mask.any() else np.zeros(len(times), dtype=np.float32)
+    fl_snap = d_lp[snap_mask].mean(axis=0) if snap_mask.any() else np.zeros(len(times), dtype=np.float32)
+
+    bt = np.asarray(beat_times, dtype=float)
+    ibis = np.diff(bt) if len(bt) >= 2 else np.array([0.5])
+    valid_ibis = ibis[(ibis >= 0.2) & (ibis <= 2.0)]
+    med_ibi = float(np.median(valid_ibis)) if valid_ibis.size else 0.5
+    pre_lookback = min(0.18, 0.35 * med_ibi)
+
+    scores: list[float] = []
+    for tc in bt:
+        on = (times >= tc - 0.035) & (times <= tc + 0.050)
+        if not on.any():
+            scores.append(0.0)
+            continue
+        pre = (times >= tc - pre_lookback) & (times <= tc - 0.045)
+        k_on = float(np.max(fl_kick[on]))
+        s_on = float(np.max(fl_snap[on]))
+        ps_on = float(np.max(p_share[on]))
+        k_pre = float(np.median(fl_kick[pre])) if pre.any() else 0.0
+        s_pre = float(np.median(fl_snap[pre])) if pre.any() else 0.0
+        k_jump = max(0.0, k_on - 0.5 * k_pre)
+        s_jump = max(0.0, s_on - 0.5 * s_pre)
+
+        k_score = _alt_tab_sscale(k_jump, 0.14, 0.34)
+        s_score = _alt_tab_sscale(s_jump, 0.015, 0.065)
+        hit = max(k_score, s_score)
+        drum_clarity = _alt_tab_sscale(ps_on, 0.36, 0.62)
+        felt = hit * (0.20 + 0.80 * drum_clarity)
+        scores.append(round(float(np.clip(felt, 0.0, 1.0)), 3))
+    return scores
+
+
+def ensure_felt_beats(
+    track_id: str,
+    audio_path: Path | None = None,
+    stems_dir: Path = DEFAULT_STEMS_DIR,
+    features_dir: Path = DEFAULT_FEATURES_DIR,
+) -> dict | None:
+    """Compute and cache per-beat felt_strength on existing beats if missing or upgradeable to instrumental."""
+    existing = load_track_features(track_id, features_dir)
+    if not existing:
+        return None
+    beats = existing.get("beats")
+    if not isinstance(beats, dict) or not isinstance(beats.get("beat_times"), list):
+        return existing
+
+    inst_path = get_stem_paths(track_id, stems_dir)["instrumental"]
+    has_inst = inst_path.exists() and inst_path.stat().st_size > 0
+    existing_felt = beats.get("felt_strength")
+    has_valid_felt = (
+        isinstance(existing_felt, list)
+        and len(existing_felt) == len(beats["beat_times"])
+        and beats.get("felt_method") == "hpss_kick_snap_v1"
+    )
+    if has_valid_felt and (beats.get("felt_source") == "instrumental" or not has_inst):
+        return existing
+
+    src_path: Path | None = inst_path if has_inst else audio_path
+    src_label = "instrumental" if has_inst else "mix"
+    if src_path is None:
+        cand = DEFAULT_AUDIO_DIR / f"{track_id}.opus"
+        if cand.exists():
+            src_path = cand
+    if src_path is None or not src_path.exists():
+        return existing
+
+    audio_16k = _decode_audio_stereo(src_path, sample_rate=16000)
+    felt = _extract_felt_beat_strength(audio_16k, beats["beat_times"], sample_rate=16000)
+    updated_beats = {
+        **beats,
+        "felt_method": "hpss_kick_snap_v1",
+        "felt_source": src_label,
+        "felt_strength": felt,
+    }
+    payload = {**existing, "beats": updated_beats}
+    _save_features_payload(payload, track_id, features_dir)
+    return payload
+
+
 def _extract_beats_beat_this(
     audio: np.ndarray,
     sample_rate: int = BEAT_THIS_SR,
@@ -1031,6 +1159,17 @@ def extract_beats_for_track(
     report(f"Tracking beats & downbeats with Beat This! ({checkpoint})...")
     beats = _extract_beats_beat_this(mix_stereo, sample_rate=BEAT_THIS_SR, checkpoint=checkpoint)
 
+    report("Scoring per-beat felt clarity...")
+    inst_path = get_stem_paths(track_id)["instrumental"]
+    if inst_path.exists() and inst_path.stat().st_size > 0:
+        felt_audio = _decode_audio_stereo(inst_path, sample_rate=16000)
+        beats["felt_strength"] = _extract_felt_beat_strength(felt_audio, beats["beat_times"], sample_rate=16000)
+        beats["felt_source"] = "instrumental"
+    else:
+        beats["felt_strength"] = _extract_felt_beat_strength(mix_stereo, beats["beat_times"], sample_rate=BEAT_THIS_SR)
+        beats["felt_source"] = "mix"
+    beats["felt_method"] = "hpss_kick_snap_v1"
+
     existing = load_track_features(track_id, features_dir) or {}
     loudness = existing.get("loudness") if isinstance(existing.get("loudness"), dict) else {}
     if "full" not in loudness:
@@ -1134,6 +1273,17 @@ def separate_and_analyze_track(
     if not isinstance(beats, dict) or not isinstance(beats.get("beat_times"), list):
         report("Tracking beats & downbeats with Beat This!...")
         beats = _extract_beats_beat_this(mix_stereo, sample_rate=DEMUCS_SR)
+    report("Scoring per-beat felt clarity...")
+    beats = {
+        **beats,
+        "felt_method": "hpss_kick_snap_v1",
+        "felt_source": "instrumental",
+        "felt_strength": _extract_felt_beat_strength(
+            instrumental_stereo,
+            beats.get("beat_times") or [],
+            sample_rate=DEMUCS_SR,
+        ),
+    }
 
     payload = {
         "version": 1,

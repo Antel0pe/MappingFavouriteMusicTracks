@@ -19,6 +19,7 @@ from mapping_favourite_music_tracks.audio_analysis import (
     DEFAULT_FEATURES_DIR,
     DEFAULT_STEMS_DIR,
     ensure_alt_tab_predictions,
+    ensure_felt_beats,
     ensure_instrumental_pitch,
     ensure_vocal_energy,
     extract_beats_for_track,
@@ -322,7 +323,20 @@ def _sanitize_wave_lab_payload(raw: dict) -> dict[str, object]:
                 out.append(0.0)
         return out
 
+    raw_layers = raw.get("suggested_layers") if isinstance(raw.get("suggested_layers"), dict) else {}
+    suggested_layers = {}
+    for lk in ("peak_lift", "belt_timbre", "fluid_pitch", "vocal_sustain", "soft_consonants"):
+        try:
+            lv = float(raw_layers.get(lk, 0.0))
+        except (TypeError, ValueError):
+            lv = 0.0
+        suggested_layers[lk] = round(max(0.0, min(1.6, lv)), 3)
+
     return {
+        "active_tab": "manual" if raw.get("active_tab") == "manual" else "suggested",
+        "preset_id": str(raw.get("preset_id", ""))[:64],
+        "prompt_note": str(raw.get("prompt_note", ""))[:1000],
+        "suggested_layers": suggested_layers,
         "vocal_gain_db": _num("vocal_gain_db", 0.0, -18.0, 15.0),
         "inst_gain_db": _num("inst_gain_db", 0.0, -36.0, 12.0),
         "compression": _num("compression", 0.0, 0.0, 1.0),
@@ -401,6 +415,20 @@ class ViewerApp:
                 features = ensure_alt_tab_predictions(track_id, audio_path, self.stems_dir, self.features_dir) or features
             except Exception:
                 pass
+        if beats_ready and features:
+            beats_obj = features.get("beats") if isinstance(features.get("beats"), dict) else {}
+            needs_felt = (
+                not isinstance(beats_obj.get("felt_strength"), list)
+                or len(beats_obj.get("felt_strength") or []) != len(beats_obj.get("beat_times") or [])
+                or beats_obj.get("felt_method") != "hpss_kick_snap_v1"
+                or (stems_ready and beats_obj.get("felt_source") != "instrumental")
+            )
+            if needs_felt:
+                try:
+                    audio_path = self.get_audio_path(track_id, source="full")
+                    features = ensure_felt_beats(track_id, audio_path, self.stems_dir, self.features_dir) or features
+                except Exception:
+                    pass
 
         if stem_job and stem_job.get("status") == "processing":
             stem_status = "processing"
@@ -776,6 +804,7 @@ def make_handler(app: ViewerApp) -> type[BaseHTTPRequestHandler]:
                         instrumental_path=inst_path,
                         start_s=start_s,
                         end_s=end_s,
+                        track_id=track_id,
                         features=feats,
                         num_points=num_points,
                     )
@@ -870,12 +899,15 @@ def make_handler(app: ViewerApp) -> type[BaseHTTPRequestHandler]:
                     if end_s - start_s > 60.0:
                         end_s = start_s + 60.0
                     params = body.get("params") if isinstance(body.get("params"), dict) else {}
+                    feats = load_track_features(track_id, app.features_dir)
                     wav_bytes = render_section_wav(
                         vocals_path=vocals_path,
                         instrumental_path=inst_path,
                         start_s=start_s,
                         end_s=end_s,
                         params=params,
+                        track_id=track_id,
+                        features=feats,
                     )
                 except Exception as exc:
                     self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
