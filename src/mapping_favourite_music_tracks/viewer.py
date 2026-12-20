@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 import pandas as pd
 
 from mapping_favourite_music_tracks.audio_analysis import (
+    ALL_STEM_SOURCES,
     DEFAULT_FEATURES_DIR,
     DEFAULT_STEMS_DIR,
     ensure_alt_tab_predictions,
@@ -23,10 +24,12 @@ from mapping_favourite_music_tracks.audio_analysis import (
     ensure_instrumental_pitch,
     ensure_vocal_energy,
     extract_beats_for_track,
+    get_available_stems,
     get_stem_paths,
     get_track_bpm,
     has_extracted_beats,
     has_extracted_stems,
+    has_full_stems,
     load_track_features,
     separate_and_analyze_track,
 )
@@ -188,6 +191,51 @@ def load_track_tiers(annotations_path: Path = DEFAULT_ANNOTATIONS_PATH) -> pd.Da
 load_track_scores = load_track_tiers
 
 
+def load_section_ratings(annotations_path: Path = DEFAULT_ANNOTATIONS_PATH) -> pd.DataFrame:
+    """Load all saved 10-second section like ratings (0-3) as a tidy pandas DataFrame."""
+    raw = load_annotations_raw(annotations_path)
+    rows: list[dict[str, object]] = []
+    for track_id, entry in (raw.get("tracks") or {}).items():
+        if not isinstance(entry, dict):
+            continue
+        track_name = entry.get("track_name", "")
+        artist_names = entry.get("artist_names", "")
+        playlists = entry.get("playlists", "")
+        tier = entry.get("tier")
+        for pt in entry.get("section_ratings") or []:
+            if not isinstance(pt, dict):
+                continue
+            start = pt.get("start")
+            end = pt.get("end")
+            rows.append(
+                {
+                    "track_id": track_id,
+                    "track_name": track_name,
+                    "artist_names": artist_names,
+                    "playlists": playlists,
+                    "track_tier": tier,
+                    "track_tier_rank": TIER_RANK.get(tier) if tier else None,
+                    "time_s": pt.get("time"),
+                    "start_s": start,
+                    "end_s": end,
+                    "rating": pt.get("rating", 0),
+                }
+            )
+    cols = [
+        "track_id",
+        "track_name",
+        "artist_names",
+        "playlists",
+        "track_tier",
+        "track_tier_rank",
+        "time_s",
+        "start_s",
+        "end_s",
+        "rating",
+    ]
+    return pd.DataFrame(rows, columns=cols)
+
+
 def discover_tracks(
     manifest_path: Path = DEFAULT_MANIFEST_PATH,
     audio_dir: Path = DEFAULT_AUDIO_DIR,
@@ -252,6 +300,8 @@ def discover_tracks(
                     "audio_filename": audio_file.name,
                     "tier": ann_entry.get("tier"),
                     "has_stems": has_extracted_stems(track_id, stems_dir, features_dir),
+                    "has_full_stems": has_full_stems(track_id, stems_dir, features_dir),
+                    "available_stems": get_available_stems(track_id, stems_dir),
                     "has_beats": has_extracted_beats(track_id, features_dir),
                     "bpm": get_track_bpm(track_id, features_dir),
                     "moment_count": sum(1 for i in items if i.get("type") == "moment"),
@@ -284,6 +334,8 @@ def discover_tracks(
                     "audio_filename": audio_file.name,
                     "tier": ann_entry.get("tier"),
                     "has_stems": has_extracted_stems(track_id, stems_dir, features_dir),
+                    "has_full_stems": has_full_stems(track_id, stems_dir, features_dir),
+                    "available_stems": get_available_stems(track_id, stems_dir),
                     "has_beats": has_extracted_beats(track_id, features_dir),
                     "bpm": get_track_bpm(track_id, features_dir),
                     "moment_count": sum(1 for i in items if i.get("type") == "moment"),
@@ -352,6 +404,34 @@ def _sanitize_wave_lab_payload(raw: dict) -> dict[str, object]:
     }
 
 
+def _sanitize_section_ratings(raw_ratings: object) -> list[dict[str, object]]:
+    """Validate and normalize 10-second section like ratings (0-3 scale)."""
+    if not isinstance(raw_ratings, list):
+        return []
+    cleaned: list[dict[str, object]] = []
+    for pt in raw_ratings[:2000]:
+        if not isinstance(pt, dict):
+            continue
+        try:
+            time_s = round(max(0.0, float(pt.get("time", 0.0))), 3)
+            start_s = round(max(0.0, float(pt.get("start", max(0.0, time_s - 5.0)))), 3)
+            end_s = round(max(start_s, float(pt.get("end", time_s + 5.0))), 3)
+            rating = int(round(float(pt.get("rating", 0))))
+        except (TypeError, ValueError):
+            continue
+        rating = max(0, min(3, rating))
+        cleaned.append(
+            {
+                "time": time_s,
+                "start": start_s,
+                "end": end_s,
+                "rating": rating,
+            }
+        )
+    cleaned.sort(key=lambda x: float(x["time"]))
+    return cleaned
+
+
 class ViewerApp:
     """Shared state for the local viewer HTTP server."""
 
@@ -386,7 +466,7 @@ class ViewerApp:
         _, audio_map = self.get_tracks_and_map()
         if source == "full":
             return audio_map.get(track_id)
-        if source in ("vocals", "instrumental"):
+        if source in ALL_STEM_SOURCES:
             stem_path = get_stem_paths(track_id, self.stems_dir)[source]
             return stem_path.resolve() if stem_path.exists() and stem_path.stat().st_size > 0 else None
         return None
@@ -397,6 +477,8 @@ class ViewerApp:
             beat_job = self.beat_jobs.get(track_id)
 
         stems_ready = has_extracted_stems(track_id, self.stems_dir, self.features_dir)
+        full_stems_ready = has_full_stems(track_id, self.stems_dir, self.features_dir)
+        available_stems = get_available_stems(track_id, self.stems_dir)
         beats_ready = has_extracted_beats(track_id, self.features_dir)
         features = load_track_features(track_id, self.features_dir) if (stems_ready or beats_ready) else None
         if stems_ready and features and not isinstance(features.get("instrumental_pitch"), dict):
@@ -461,6 +543,8 @@ class ViewerApp:
             "status": stem_status,
             "message": stem_msg,
             "has_stems": stems_ready,
+            "has_full_stems": full_stems_ready,
+            "available_stems": available_stems,
             "has_beats": beats_ready,
             "beats_status": beats_status,
             "beats_message": beats_msg,
@@ -531,7 +615,7 @@ class ViewerApp:
                     "status": "processing",
                     "message": job.get("message", "Extracting stems..."),
                 }
-            if not force and has_extracted_stems(track_id, self.stems_dir, self.features_dir):
+            if not force and has_full_stems(track_id, self.stems_dir, self.features_dir):
                 return {
                     "track_id": track_id,
                     "status": "ready",
@@ -539,7 +623,7 @@ class ViewerApp:
                 }
             self.extraction_jobs[track_id] = {
                 "status": "processing",
-                "message": "Starting htdemucs + neural pitch tracker...",
+                "message": "Starting htdemucs_6s (6 stems) + neural pitch tracker...",
             }
 
         def worker() -> None:
@@ -565,7 +649,7 @@ class ViewerApp:
         return {
             "track_id": track_id,
             "status": "processing",
-            "message": "Starting htdemucs + neural pitch tracker...",
+            "message": "Starting htdemucs_6s (6 stems) + neural pitch tracker...",
         }
 
     def get_track_annotations(self, track_id: str) -> dict:
@@ -577,6 +661,7 @@ class ViewerApp:
                 "tier": entry.get("tier"),
                 "track_note": entry.get("track_note", ""),
                 "items": entry.get("items", []),
+                "section_ratings": entry.get("section_ratings", []),
             }
 
     def save_track_annotations(self, track_id: str, payload: dict) -> dict:
@@ -631,7 +716,13 @@ class ViewerApp:
                         sec_obj["wave_lab"] = _sanitize_wave_lab_payload(raw_lab)
                     cleaned_items.append(sec_obj)
 
-            tracks_dict[track_id] = {
+            existing_entry = tracks_dict.get(track_id) if isinstance(tracks_dict.get(track_id), dict) else {}
+            if "section_ratings" in payload:
+                cleaned_ratings = _sanitize_section_ratings(payload.get("section_ratings"))
+            else:
+                cleaned_ratings = _sanitize_section_ratings(existing_entry.get("section_ratings"))
+
+            track_record: dict[str, object] = {
                 "track_name": meta.get("track_name", ""),
                 "artist_names": meta.get("artist_names", ""),
                 "playlists": "|".join(meta.get("playlists", []))
@@ -641,12 +732,17 @@ class ViewerApp:
                 "track_note": str(payload.get("track_note", "")),
                 "items": cleaned_items,
             }
+            if cleaned_ratings:
+                track_record["section_ratings"] = cleaned_ratings
+
+            tracks_dict[track_id] = track_record
             save_annotations_raw(raw, self.annotations_path)
             return {
                 "track_id": track_id,
                 "tier": tier,
                 "track_note": tracks_dict[track_id]["track_note"],
                 "items": cleaned_items,
+                "section_ratings": cleaned_ratings,
             }
 
 
@@ -820,7 +916,7 @@ def make_handler(app: ViewerApp) -> type[BaseHTTPRequestHandler]:
                     return
                 qs = parse_qs(parsed.query)
                 source = (qs.get("source") or ["full"])[0]
-                if source not in ("full", "vocals", "instrumental"):
+                if source != "full" and source not in ALL_STEM_SOURCES:
                     self._send_json({"error": "Invalid audio source"}, HTTPStatus.BAD_REQUEST)
                     return
                 audio_path = app.get_audio_path(track_id, source=source)

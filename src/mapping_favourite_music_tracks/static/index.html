@@ -17,6 +17,11 @@
       --vocals: #e879f9;
       --pitch: #f472b6;
       --inst: #2dd4bf;
+      --drums: #fb923c;
+      --bass: #a78bfa;
+      --guitar: #4ade80;
+      --piano: #facc15;
+      --other: #94a3b8;
       --moment: #f59e0b;
       --moment-bg: rgba(245, 158, 11, 0.16);
       --section: #34d399;
@@ -835,6 +840,7 @@
 
     .segmented {
       display: inline-flex;
+      flex-wrap: wrap;
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 7px;
@@ -846,7 +852,7 @@
       background: transparent;
       border: none;
       color: var(--text-muted);
-      padding: 5px 10px;
+      padding: 5px 9px;
       border-radius: 5px;
       font-size: 12px;
       font-weight: 600;
@@ -859,6 +865,11 @@
     .seg-btn.active[data-source="full"] { background: var(--accent); color: #08111f; }
     .seg-btn.active[data-source="vocals"] { background: var(--vocals); color: #1f0826; }
     .seg-btn.active[data-source="instrumental"] { background: var(--inst); color: #052624; }
+    .seg-btn.active[data-source="drums"] { background: var(--drums); color: #261003; }
+    .seg-btn.active[data-source="bass"] { background: var(--bass); color: #170c2e; }
+    .seg-btn.active[data-source="guitar"] { background: var(--guitar); color: #052611; }
+    .seg-btn.active[data-source="piano"] { background: var(--piano); color: #241b02; }
+    .seg-btn.active[data-source="other"] { background: var(--other); color: #0c121b; }
     .seg-btn.active[data-zoom] { background: var(--accent); color: #08111f; }
 
     .beat-toggle-btn {
@@ -953,6 +964,40 @@
 
     .lane-wrapper.dragging { opacity: 0.45; }
     .lane-wrapper.drag-over { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .lane-wrapper.soloing { border-color: var(--solo-color, var(--accent)); box-shadow: 0 0 0 1px var(--solo-color, var(--accent)); }
+
+    .lane-solo-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+
+    .lane-solo-btn:hover:not(:disabled) {
+      color: var(--text);
+      border-color: #3a4761;
+      background: var(--surface-hover);
+    }
+
+    .lane-solo-btn:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+
+    .lane-solo-btn.active {
+      background: var(--solo-color, var(--accent));
+      border-color: var(--solo-color, var(--accent));
+      color: #090d14;
+      font-weight: 700;
+    }
 
     .lane-header {
       display: flex;
@@ -1051,6 +1096,7 @@
     .lane-body.kind-alt_tab { height: 72px; }
     .lane-body.kind-pitch { height: 112px; }
     .lane-body.kind-annotations { height: 54px; }
+    .lane-body.kind-rating { height: 86px; }
 
     .lane-canvas {
       display: block;
@@ -2029,13 +2075,18 @@
           <div class="source-and-lanes-bar">
             <div class="audio-source-group">
               <span class="bar-label">Listen</span>
-              <div class="segmented" id="audioSourceSwitcher" title="Switch playback audio (press V to cycle)">
+              <div class="segmented" id="audioSourceSwitcher" title="Solo any stem or Full Mix (press V to cycle)">
                 <button class="seg-btn active" data-source="full" disabled>Full Mix</button>
                 <button class="seg-btn" data-source="vocals" disabled>Vocals</button>
                 <button class="seg-btn" data-source="instrumental" disabled>Instrumental</button>
+                <button class="seg-btn" data-source="drums" disabled>Drums</button>
+                <button class="seg-btn" data-source="bass" disabled>Bass</button>
+                <button class="seg-btn" data-source="guitar" disabled>Guitar</button>
+                <button class="seg-btn" data-source="piano" disabled>Piano</button>
+                <button class="seg-btn" data-source="other" disabled>Other</button>
               </div>
               <button class="btn btn-stems" id="extractStemsBtn" style="display:none;">
-                Separate Vocals &amp; Pitch
+                Separate 6 Stems &amp; Pitch
               </button>
               <span class="extract-status" id="extractStatus"></span>
             </div>
@@ -2051,6 +2102,7 @@
               <select id="laneSourceSelect" class="lane-select" title="Choose audio source"></select>
               <select id="laneViewSelect" class="lane-select" title="Choose view for source"></select>
               <button class="btn" id="addLaneBtn" style="padding:5px 10px; font-size:12px;">+ Add</button>
+              <button class="btn" id="toggleAllStemsLanesBtn" style="padding:5px 10px; font-size:12px;" title="Add or hide all 6 stem loudness lanes (Vocals, Drums, Bass, Guitar, Piano, Other)">+ 6 Stems</button>
             </div>
           </div>
 
@@ -2072,12 +2124,13 @@
           <div class="shortcuts-bar">
             <span><kbd>Space</kbd> Play/Pause</span>
             <span><kbd>←</kbd> / <kbd>→</kbd> ±5s (<kbd>Shift</kbd> ±1s)</span>
-            <span><kbd>V</kbd> Cycle Full / Vocals / Instrumental</span>
+            <span><kbd>V</kbd> Cycle Full / Stems</span>
             <span><kbd>B</kbd> Toggle Beat Click</span>
             <span><kbd>Z</kbd> Cycle Zoom</span>
             <span><kbd>M</kbd> Mark moment</span>
             <span><kbd>S</kbd> Start / End section</span>
             <span><kbd>A</kbd> Annotate latest</span>
+            <span><kbd>↑</kbd> / <kbd>↓</kbd> Like section (0–3)</span>
             <span><kbd>1</kbd>–<kbd>6</kbd> Tier S–F</span>
           </div>
         </section>
@@ -2440,10 +2493,35 @@
 
     const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
+    const AUDIO_SOURCE_ORDER = ["full", "vocals", "instrumental", "drums", "bass", "guitar", "piano", "other"];
+    const AUDIO_SOURCE_LABELS = {
+      full: "Full Mix",
+      vocals: "Vocals Only",
+      instrumental: "Instrumental Only",
+      drums: "Drums Only",
+      bass: "Bass Only",
+      guitar: "Guitar Only",
+      piano: "Piano Only",
+      other: "Other Only",
+    };
+    const SIX_STEM_LOUDNESS_LANES = [
+      "vocals:loudness",
+      "drums:loudness",
+      "bass:loudness",
+      "guitar:loudness",
+      "piano:loudness",
+      "other:loudness",
+    ];
+
     const LANE_SOURCES = [
       { id: "full", label: "Full Track" },
-      { id: "vocals", label: "Vocals Only" },
-      { id: "instrumental", label: "Instrumental Only" },
+      { id: "vocals", label: "Vocals" },
+      { id: "instrumental", label: "Instrumental" },
+      { id: "drums", label: "Drums" },
+      { id: "bass", label: "Bass" },
+      { id: "guitar", label: "Guitar" },
+      { id: "piano", label: "Piano" },
+      { id: "other", label: "Other" },
       { id: "annotations", label: "Annotations" },
     ];
 
@@ -2487,9 +2565,11 @@
         source: "vocals",
         view: "loudness",
         viewLabel: "Loudness",
-        title: "Vocals Only · Loudness",
+        title: "Vocals · Loudness",
         kind: "waveform",
         requiresStems: true,
+        requiredStem: "vocals",
+        soloSource: "vocals",
         dotColor: "#e879f9",
         playedColor: "#e879f9",
         unplayedColor: "#4a2554",
@@ -2499,9 +2579,11 @@
         source: "vocals",
         view: "pitch",
         viewLabel: "Pitch (Neural)",
-        title: "Vocals Only · Pitch (Neural)",
+        title: "Vocals · Pitch (Neural)",
         kind: "pitch",
         requiresStems: true,
+        requiredStem: "vocals",
+        soloSource: "vocals",
         dotColor: "#f472b6",
       },
       "instrumental:loudness": {
@@ -2509,12 +2591,84 @@
         source: "instrumental",
         view: "loudness",
         viewLabel: "Loudness",
-        title: "Instrumental Only · Loudness",
+        title: "Instrumental · Loudness",
         kind: "waveform",
         requiresStems: true,
+        requiredStem: "instrumental",
+        soloSource: "instrumental",
         dotColor: "#2dd4bf",
         playedColor: "#2dd4bf",
         unplayedColor: "#1d3d3f",
+      },
+      "drums:loudness": {
+        id: "drums:loudness",
+        source: "drums",
+        view: "loudness",
+        viewLabel: "Loudness",
+        title: "Drums · Loudness",
+        kind: "waveform",
+        requiresStems: true,
+        requiredStem: "drums",
+        soloSource: "drums",
+        dotColor: "#fb923c",
+        playedColor: "#fb923c",
+        unplayedColor: "#4d2b15",
+      },
+      "bass:loudness": {
+        id: "bass:loudness",
+        source: "bass",
+        view: "loudness",
+        viewLabel: "Loudness",
+        title: "Bass · Loudness",
+        kind: "waveform",
+        requiresStems: true,
+        requiredStem: "bass",
+        soloSource: "bass",
+        dotColor: "#a78bfa",
+        playedColor: "#a78bfa",
+        unplayedColor: "#322652",
+      },
+      "guitar:loudness": {
+        id: "guitar:loudness",
+        source: "guitar",
+        view: "loudness",
+        viewLabel: "Loudness",
+        title: "Guitar · Loudness",
+        kind: "waveform",
+        requiresStems: true,
+        requiredStem: "guitar",
+        soloSource: "guitar",
+        dotColor: "#4ade80",
+        playedColor: "#4ade80",
+        unplayedColor: "#194028",
+      },
+      "piano:loudness": {
+        id: "piano:loudness",
+        source: "piano",
+        view: "loudness",
+        viewLabel: "Loudness",
+        title: "Piano · Loudness",
+        kind: "waveform",
+        requiresStems: true,
+        requiredStem: "piano",
+        soloSource: "piano",
+        dotColor: "#facc15",
+        playedColor: "#facc15",
+        unplayedColor: "#473b10",
+      },
+      "other:loudness": {
+        id: "other:loudness",
+        source: "other",
+        view: "loudness",
+        viewLabel: "Loudness",
+        title: "Other · Loudness",
+        kind: "waveform",
+        requiresStems: true,
+        requiredStem: "other",
+        soloSource: "other",
+        dotColor: "#94a3b8",
+        playedColor: "#94a3b8",
+        unplayedColor: "#2d3748",
       },
       "annotations:marks": {
         id: "annotations:marks",
@@ -2526,10 +2680,21 @@
         requiresStems: false,
         dotColor: "#34d399",
       },
+      "annotations:rating": {
+        id: "annotations:rating",
+        source: "annotations",
+        view: "rating",
+        viewLabel: "Like Rating (10s)",
+        title: "Like Rating · 10s Sections",
+        kind: "rating",
+        requiresStems: false,
+        dotColor: "#fb7185",
+      },
     };
 
-    const DEFAULT_LANES = ["full:loudness", "full:beats", "full:alt_tab", "vocals:pitch", "annotations:marks"];
-    const STORAGE_KEY_LANES = "mfmt_lanes_v4";
+    const DEFAULT_LANES = ["full:loudness", "full:beats", "full:alt_tab", "vocals:pitch", "annotations:marks", "annotations:rating"];
+    const STORAGE_KEY_LANES = "mfmt_lanes_v5";
+    const LEGACY_STORAGE_KEY_LANES_V4 = "mfmt_lanes_v4";
     const STORAGE_KEY_PITCH_FLOOR = "mfmt_pitch_floor_hz_v1";
     const STORAGE_KEY_INST_PITCH_FLOOR = "mfmt_inst_pitch_floor_hz_v1";
     const STORAGE_KEY_VOCAL_ENERGY_FLOOR = "mfmt_vocal_energy_floor_db_v1";
@@ -2576,14 +2741,37 @@
     function loadSavedLanes() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY_LANES);
-        if (!raw) return [...DEFAULT_LANES];
-        const parsed = JSON.parse(raw);
-        if (!Array.isArray(parsed)) return [...DEFAULT_LANES];
-        const unique = [];
-        for (const id of parsed) {
-          if (LANE_CATALOG[id] && !unique.includes(id)) unique.push(id);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            const unique = [];
+            for (const id of parsed) {
+              if (LANE_CATALOG[id] && !unique.includes(id)) unique.push(id);
+            }
+            if (unique.length > 0) return unique;
+          }
         }
-        return unique.length > 0 ? unique : [...DEFAULT_LANES];
+        // One-time migration from v4: keep user's lane order and insert Like Rating lane
+        const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY_LANES_V4);
+        if (legacyRaw) {
+          const parsed = JSON.parse(legacyRaw);
+          if (Array.isArray(parsed)) {
+            const unique = [];
+            for (const id of parsed) {
+              if (LANE_CATALOG[id] && !unique.includes(id)) unique.push(id);
+            }
+            if (unique.length > 0) {
+              if (!unique.includes("annotations:rating")) {
+                const annIdx = unique.indexOf("annotations:marks");
+                if (annIdx >= 0) unique.splice(annIdx + 1, 0, "annotations:rating");
+                else unique.push("annotations:rating");
+              }
+              persistLanes(unique);
+              return unique;
+            }
+          }
+        }
+        return [...DEFAULT_LANES];
       } catch {
         return [...DEFAULT_LANES];
       }
@@ -2599,7 +2787,9 @@
       tracks: [],
       filteredTracks: [],
       currentTrackId: null,
-      audioSource: "full", // "full" | "vocals" | "instrumental"
+      audioSource: "full", // "full" | "vocals" | "instrumental" | "drums" | "bass" | "guitar" | "piano" | "other"
+      availableStems: [],
+      hasFullStems: false,
       playbackRate: 1,
       featuresStatus: "missing", // "ready" | "processing" | "missing" | "error"
       featuresMessage: "",
@@ -2614,6 +2804,13 @@
       lastClickTime: -1,
       zoomMode: "full", // "full" | "30" | "15"
       items: [], // sorted latest -> oldest
+      sectionRatingsMap: new Map(), // dotTimeSec (5, 15, 25, ...) -> rating (0..3)
+      rawSectionRatings: [],
+      lastUpRatedDotIdx: null,
+      ratingHoverIdx: null,
+      ratingDragIdx: null,
+      ratingFlashIdx: null,
+      ratingFlashTimer: null,
       trackTier: null,
       trackNote: "",
       activeSectionStart: null,
@@ -2669,6 +2866,7 @@
       laneSourceSelect: document.getElementById("laneSourceSelect"),
       laneViewSelect: document.getElementById("laneViewSelect"),
       addLaneBtn: document.getElementById("addLaneBtn"),
+      toggleAllStemsLanesBtn: document.getElementById("toggleAllStemsLanesBtn"),
       recordingBanner: document.getElementById("recordingBanner"),
       recordingText: document.getElementById("recordingText"),
       finishSectionBtn: document.getElementById("finishSectionBtn"),
@@ -3452,7 +3650,7 @@
             <span class="track-item-artist">${escapeHtml(track.artist_names || "")}</span>
             <span class="track-item-badges">
               ${track.bpm ? `<span class="mini-badge bpm" title="Neural BPM (${track.bpm})">${Math.round(track.bpm)}</span>` : ""}
-              ${track.has_stems ? `<span class="mini-badge stems" title="Vocals & neural pitch ready">✦</span>` : ""}
+              ${track.has_full_stems ? `<span class="mini-badge stems" title="6 stems (htdemucs_6s) & vocal pitch ready">✦6</span>` : (track.has_stems ? `<span class="mini-badge stems" title="Legacy 2 stems ready — upgrade to 6 stems">✦</span>` : "")}
               ${track.tier ? `<span class="mini-badge tier-${escapeHtml(track.tier)}" title="${escapeHtml(track.tier)} Tier: ${escapeHtml(TIER_INFO[track.tier]?.full || "")}">${escapeHtml(track.tier)}</span>` : ""}
               ${track.section_count ? `<span class="mini-badge s" title="Sections">${track.section_count}S</span>` : ""}
               ${track.moment_count ? `<span class="mini-badge m" title="Moments">${track.moment_count}M</span>` : ""}
@@ -3556,37 +3754,63 @@
       if (clamped !== state.playbackRate) setPlaybackRate(clamped);
     }
 
+    function isAudioSourceAvailable(source) {
+      if (source === "full") return Boolean(state.currentTrackId);
+      return Boolean(state.currentTrackId) && state.availableStems.includes(source);
+    }
+
     function updateAudioSourceUI() {
       const hasTrack = Boolean(state.currentTrackId);
       const stemsReady = state.featuresStatus === "ready";
+      const fullStemsReady = Boolean(state.hasFullStems);
       const processing = state.featuresStatus === "processing";
 
       el.audioSourceSwitcher.querySelectorAll(".seg-btn").forEach((btn) => {
         const src = btn.dataset.source;
         btn.classList.toggle("active", src === state.audioSource);
-        btn.disabled = !hasTrack || (src !== "full" && !stemsReady);
+        btn.disabled = !hasTrack || (src !== "full" && !isAudioSourceAvailable(src));
       });
 
       if (!hasTrack) {
         el.extractStemsBtn.style.display = "none";
         el.extractStatus.textContent = "";
-      } else if (stemsReady) {
-        el.extractStemsBtn.style.display = "none";
-        el.extractStatus.textContent = "Stems & vocal pitch ready";
       } else if (processing) {
         el.extractStemsBtn.style.display = "none";
-        el.extractStatus.textContent = state.featuresMessage || "Separating stems...";
+        el.extractStatus.textContent = state.featuresMessage || "Separating 6 stems...";
+      } else if (stemsReady && fullStemsReady) {
+        el.extractStemsBtn.style.display = "none";
+        el.extractStatus.textContent = "6 stems & vocal pitch ready";
+      } else if (stemsReady && !fullStemsReady) {
+        el.extractStemsBtn.style.display = "inline-flex";
+        el.extractStemsBtn.disabled = false;
+        el.extractStemsBtn.textContent = "Upgrade to 6 Stems";
+        el.extractStatus.textContent = "2 stems ready";
       } else {
         el.extractStemsBtn.style.display = "inline-flex";
         el.extractStemsBtn.disabled = false;
+        el.extractStemsBtn.textContent = "Separate 6 Stems & Pitch";
         el.extractStatus.textContent = state.featuresStatus === "error" ? `Error: ${state.featuresMessage}` : "";
       }
+
+      // Sync per-lane Solo buttons and active lane highlights
+      el.lanesContainer.querySelectorAll(".lane-wrapper").forEach((wrapper) => {
+        const def = LANE_CATALOG[wrapper.dataset.laneId];
+        if (!def || !def.soloSource) return;
+        const isSoloing = state.audioSource === def.soloSource;
+        wrapper.classList.toggle("soloing", isSoloing);
+        const btn = wrapper.querySelector(".lane-solo-btn");
+        if (btn) {
+          btn.classList.toggle("active", isSoloing);
+          btn.disabled = !isAudioSourceAvailable(def.soloSource);
+          btn.textContent = isSoloing ? "Solo ●" : "Solo";
+        }
+      });
     }
 
     function switchAudioSource(newSource) {
       if (!state.currentTrackId) return;
-      if (newSource !== "full" && state.featuresStatus !== "ready") {
-        showToast("Separate vocals first to play isolated stems");
+      if (newSource !== "full" && !isAudioSourceAvailable(newSource)) {
+        showToast("Extract 6 stems first to solo this stem");
         return;
       }
       if (state.audioSource === newSource) return;
@@ -3595,6 +3819,7 @@
       const wasPlaying = !el.audio.paused;
       state.audioSource = newSource;
       updateAudioSourceUI();
+      updateLaneMetadataLabels();
 
       const nextUrl = `/api/audio/${encodeURIComponent(state.currentTrackId)}?source=${encodeURIComponent(newSource)}`;
       const onMeta = () => {
@@ -3610,17 +3835,17 @@
       el.audio.load();
       applyPlaybackRate();
 
-      const labelMap = { full: "Full Mix", vocals: "Vocals Only", instrumental: "Instrumental Only" };
-      showToast(`Audio: ${labelMap[newSource]}`);
+      showToast(`Audio: ${AUDIO_SOURCE_LABELS[newSource] || newSource}`);
     }
 
     function cycleAudioSource() {
-      if (state.featuresStatus !== "ready") {
-        showToast("Run 'Separate Vocals & Pitch' first to switch stems");
+      const order = AUDIO_SOURCE_ORDER.filter((src) => src === "full" || isAudioSourceAvailable(src));
+      if (order.length <= 1) {
+        showToast("Run 'Separate 6 Stems & Pitch' first to switch stems");
         return;
       }
-      const order = ["full", "vocals", "instrumental"];
-      const next = order[(order.indexOf(state.audioSource) + 1) % order.length];
+      const idx = order.indexOf(state.audioSource);
+      const next = order[(idx + 1) % order.length];
       switchAudioSource(next);
     }
 
@@ -3632,6 +3857,11 @@
 
       state.featuresStatus = data.status || "missing";
       state.featuresMessage = data.message || "";
+      state.hasFullStems = Boolean(data.has_full_stems);
+      state.availableStems = Array.isArray(data.available_stems) ? data.available_stems : [];
+      if (state.audioSource !== "full" && !state.availableStems.includes(state.audioSource)) {
+        state.audioSource = "full";
+      }
       const hasBeatsInPayload = Boolean(
         data.features && data.features.beats && Array.isArray(data.features.beats.beat_times)
       );
@@ -3644,6 +3874,10 @@
       if (t) {
         if (state.featuresStatus === "ready" && !t.has_stems) {
           t.has_stems = true;
+          trackMetaChanged = true;
+        }
+        if (state.hasFullStems && !t.has_full_stems) {
+          t.has_full_stems = true;
           trackMetaChanged = true;
         }
         if (state.beatsStatus === "ready" && state.features && state.features.beats) {
@@ -3706,7 +3940,7 @@
       if (!state.currentTrackId) return;
       const trackId = state.currentTrackId;
       state.featuresStatus = "processing";
-      state.featuresMessage = "Starting htdemucs + neural pitch tracker...";
+      state.featuresMessage = "Starting htdemucs_6s (6 stems) + neural pitch tracker...";
       updateAudioSourceUI();
       renderScorecard();
       renderLanes();
@@ -3760,6 +3994,38 @@
       }
 
       renderLaneViewOptions();
+      updateAllStemsToggleBtn();
+    }
+
+    function updateAllStemsToggleBtn() {
+      if (!el.toggleAllStemsLanesBtn) return;
+      const allShown = SIX_STEM_LOUDNESS_LANES.every((id) => state.lanes.includes(id));
+      el.toggleAllStemsLanesBtn.textContent = allShown ? "− 6 Stems" : "+ 6 Stems";
+      el.toggleAllStemsLanesBtn.title = allShown
+        ? "Remove all 6 stem loudness lanes"
+        : "Add all 6 stem loudness lanes (Vocals, Drums, Bass, Guitar, Piano, Other)";
+    }
+
+    function toggleAllStemsLanes() {
+      const allShown = SIX_STEM_LOUDNESS_LANES.every((id) => state.lanes.includes(id));
+      if (allShown) {
+        const remaining = state.lanes.filter((id) => !SIX_STEM_LOUDNESS_LANES.includes(id));
+        state.lanes = remaining.length > 0 ? remaining : ["full:loudness"];
+        showToast("Hid 6 stem loudness lanes");
+      } else {
+        const annIdx = state.lanes.indexOf("annotations:marks");
+        const toAdd = SIX_STEM_LOUDNESS_LANES.filter((id) => !state.lanes.includes(id));
+        if (annIdx >= 0) {
+          state.lanes.splice(annIdx, 0, ...toAdd);
+        } else {
+          state.lanes.push(...toAdd);
+        }
+        showToast("Added all 6 stem loudness lanes");
+      }
+      persistLanes(state.lanes);
+      renderLanePicker();
+      renderLanes();
+      updatePlayhead();
     }
 
     function renderLaneViewOptions() {
@@ -3852,6 +4118,8 @@
       clearTimeout(state.pollTimer);
       state.currentTrackId = trackId;
       state.audioSource = "full";
+      state.availableStems = [];
+      state.hasFullStems = false;
       state.featuresStatus = "missing";
       state.featuresMessage = "";
       state.beatsStatus = "missing";
@@ -3862,6 +4130,14 @@
       state.activeSectionStart = null;
       state.segmentStopAt = null;
       state.highlightedId = null;
+      state.lastUpRatedDotIdx = null;
+      state.ratingHoverIdx = null;
+      state.ratingDragIdx = null;
+      state.ratingFlashIdx = null;
+      clearTimeout(state.ratingFlashTimer);
+      state.ratingFlashTimer = null;
+      state.sectionRatingsMap = new Map();
+      state.rawSectionRatings = [];
       state.scorecardPinned = false;
       el.scorecardAnchor.classList.remove("pinned");
       el.scorecardTrigger.setAttribute("aria-expanded", "false");
@@ -3884,6 +4160,14 @@
       const resp = await fetch(`/api/annotations/${encodeURIComponent(trackId)}`);
       const annData = await resp.json();
       state.items = sortItemsLatestFirst(annData.items || []);
+      state.rawSectionRatings = Array.isArray(annData.section_ratings) ? annData.section_ratings : [];
+      state.sectionRatingsMap = new Map();
+      for (const pt of state.rawSectionRatings) {
+        if (!pt || typeof pt !== "object") continue;
+        const key = Math.round(Number(pt.time));
+        const rating = Math.max(0, Math.min(3, Math.round(Number(pt.rating) || 0)));
+        if (Number.isFinite(key)) state.sectionRatingsMap.set(key, rating);
+      }
       state.trackTier = annData.tier || null;
       state.trackNote = annData.track_note || "";
       setSaveStatus("", "");
@@ -3963,6 +4247,7 @@
             tier: state.trackTier,
             track_note: state.trackNote,
             items: state.items,
+            section_ratings: serializeSectionRatings(),
           }),
         });
         if (!resp.ok) throw new Error("Save failed");
@@ -3996,6 +4281,10 @@
         const wrapper = document.createElement("div");
         wrapper.className = "lane-wrapper";
         wrapper.dataset.laneId = laneId;
+        if (def.soloSource) {
+          wrapper.style.setProperty("--solo-color", def.dotColor);
+          if (state.audioSource === def.soloSource) wrapper.classList.add("soloing");
+        }
 
         const header = document.createElement("div");
         header.className = "lane-header";
@@ -4036,6 +4325,23 @@
 
         const actions = document.createElement("div");
         actions.className = "lane-header-actions";
+
+        if (def.soloSource) {
+          const soloBtn = document.createElement("button");
+          soloBtn.type = "button";
+          const isSoloing = state.audioSource === def.soloSource;
+          soloBtn.className = `lane-solo-btn ${isSoloing ? "active" : ""}`;
+          soloBtn.style.setProperty("--solo-color", def.dotColor);
+          soloBtn.textContent = isSoloing ? "Solo ●" : "Solo";
+          soloBtn.title = `Solo ${def.title.split(" · ")[0]} audio (click again for Full Mix)`;
+          soloBtn.disabled = !isAudioSourceAvailable(def.soloSource);
+          soloBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            soloBtn.blur();
+            switchAudioSource(state.audioSource === def.soloSource ? "full" : def.soloSource);
+          });
+          actions.appendChild(soloBtn);
+        }
 
         if (def.kind === "beats") {
           const feltBtn = document.createElement("button");
@@ -4083,6 +4389,20 @@
           actions.appendChild(clickBtn);
         }
 
+        if (def.kind === "rating") {
+          const resetBtn = document.createElement("button");
+          resetBtn.type = "button";
+          resetBtn.className = "beat-toggle-btn";
+          resetBtn.textContent = "Reset";
+          resetBtn.title = "Reset all 10s section like ratings on this track back to 0";
+          resetBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            resetBtn.blur();
+            clearTrackSectionRatings();
+          });
+          actions.appendChild(resetBtn);
+        }
+
         const upBtn = document.createElement("button");
         upBtn.className = "lane-icon-btn";
         upBtn.textContent = "↑";
@@ -4115,22 +4435,38 @@
         body.className = `lane-body kind-${def.kind}`;
         body.dataset.laneId = laneId;
 
-        if (def.kind === "waveform" || def.kind === "pitch" || def.kind === "beats" || def.kind === "alt_tab") {
+        if (def.kind === "waveform" || def.kind === "pitch" || def.kind === "beats" || def.kind === "alt_tab" || def.kind === "rating") {
           const canvas = document.createElement("canvas");
           canvas.className = "lane-canvas";
           canvas.dataset.canvasFor = laneId;
           body.appendChild(canvas);
 
-          if (def.requiresStems && !stemsReady) {
+          const laneStemReady = !def.requiresStems
+            ? true
+            : def.requiredStem
+              ? (
+                  state.availableStems.includes(def.requiredStem)
+                  && state.features
+                  && (def.kind === "pitch"
+                    ? Boolean(state.features.vocal_pitch)
+                    : Boolean(state.features.loudness && Array.isArray(state.features.loudness[def.source])))
+                )
+              : Boolean(stemsReady);
+
+          if (def.requiresStems && !laneStemReady) {
             const ov = document.createElement("div");
             ov.className = "lane-overlay-empty";
             if (processing) {
-              ov.innerHTML = `<span>${escapeHtml(state.featuresMessage || "Extracting stems & vocal pitch...")}</span>`;
+              ov.innerHTML = `<span>${escapeHtml(state.featuresMessage || "Extracting 6 stems & vocal pitch...")}</span>`;
             } else {
-              ov.innerHTML = `<span>Vocals &amp; pitch not extracted for this track yet.</span>`;
+              const isLegacyUpgrade = Boolean(stemsReady && !state.hasFullStems);
+              const stemLabel = def.title.split(" · ")[0];
+              ov.innerHTML = isLegacyUpgrade
+                ? `<span>${escapeHtml(stemLabel)} stem requires 6-stem extraction (track currently has 2 stems).</span>`
+                : `<span>6 stems &amp; pitch not extracted for this track yet.</span>`;
               const exBtn = document.createElement("button");
               exBtn.className = "btn btn-stems";
-              exBtn.textContent = "Separate Vocals & Pitch";
+              exBtn.textContent = isLegacyUpgrade ? "Upgrade to 6 Stems" : "Separate 6 Stems & Pitch";
               exBtn.addEventListener("click", (ev) => {
                 ev.stopPropagation();
                 exBtn.blur();
@@ -4185,7 +4521,11 @@
         body.appendChild(hoverBadge);
         body.appendChild(playhead);
 
-        bindLaneScrubbing(body, laneId);
+        if (def.kind === "rating") {
+          bindRatingLaneInteraction(body, laneId);
+        } else {
+          bindLaneScrubbing(body, laneId);
+        }
         wrapper.appendChild(body);
         el.lanesContainer.appendChild(wrapper);
       });
@@ -4238,6 +4578,18 @@
         annMeta.textContent = `${sections} section${sections === 1 ? "" : "s"} · ${moments} moment${moments === 1 ? "" : "s"}`;
       }
 
+      const ratingMeta = el.lanesContainer.querySelector('[data-meta-for="annotations:rating"]');
+      if (ratingMeta) {
+        const pts = getSectionRatingPoints();
+        const rated = pts.filter((p) => p.rating > 0);
+        if (rated.length > 0) {
+          const avg = rated.reduce((acc, p) => acc + p.rating, 0) / rated.length;
+          ratingMeta.textContent = `${rated.length}/${pts.length} sections rated · avg ${avg.toFixed(1)}/3 · ↑ bump · ↓ undo`;
+        } else {
+          ratingMeta.textContent = "0–3 scale · ↑ bump closest · ↓ undo last · drag dots";
+        }
+      }
+
       const pitchMeta = el.lanesContainer.querySelector('[data-meta-for="vocals:pitch"]');
       if (pitchMeta) {
         if (state.featuresStatus === "ready" && state.features && state.features.vocal_pitch) {
@@ -4249,9 +4601,21 @@
             pitchMeta.textContent = `${midiToNoteName(vp.midi_min)}–${midiToNoteName(vp.midi_max)} · ${vp.method}`;
           }
         } else {
-          pitchMeta.textContent = "htdemucs + torchcrepe";
+          pitchMeta.textContent = "htdemucs_6s + torchcrepe";
         }
       }
+
+      const sepName = (state.features && state.features.separator) || "htdemucs_6s";
+      Object.values(LANE_CATALOG).forEach((def) => {
+        if (def.kind !== "waveform" || !def.requiredStem) return;
+        const metaEl = el.lanesContainer.querySelector(`[data-meta-for="${def.id}"]`);
+        if (!metaEl) return;
+        if (state.availableStems.includes(def.requiredStem)) {
+          metaEl.textContent = state.audioSource === def.soloSource ? `${sepName} · Soloing` : sepName;
+        } else {
+          metaEl.textContent = "htdemucs_6s";
+        }
+      });
 
       const altTabMeta = el.lanesContainer.querySelector('[data-meta-for="full:alt_tab"]');
       if (altTabMeta) {
@@ -4316,6 +4680,505 @@
           drawBeatsCanvas(canvas);
         } else if (def.kind === "alt_tab") {
           drawAltTabCanvas(canvas);
+        } else if (def.kind === "rating") {
+          drawRatingCanvas(canvas);
+        }
+      });
+    }
+
+    /* ---------- 10s Section Like Rating Lane (0-3 scale) ---------- */
+
+    const RATING_MAX_LEVEL = 3;
+    const RATING_STEP_S = 10;
+    const RATING_FIRST_DOT_S = 5;
+    const RATING_PAD_TOP = 15;
+    const RATING_PAD_BOTTOM = 12;
+
+    function getRatingY(level, h) {
+      const plotH = Math.max(12, h - RATING_PAD_TOP - RATING_PAD_BOTTOM);
+      const clamped = Math.max(0, Math.min(RATING_MAX_LEVEL, Number(level) || 0));
+      return RATING_PAD_TOP + (1 - clamped / RATING_MAX_LEVEL) * plotH;
+    }
+
+    function getRatingLevelFromY(y, h) {
+      const plotH = Math.max(12, h - RATING_PAD_TOP - RATING_PAD_BOTTOM);
+      const norm = 1 - (y - RATING_PAD_TOP) / plotH;
+      return Math.max(0, Math.min(RATING_MAX_LEVEL, Math.round(norm * RATING_MAX_LEVEL)));
+    }
+
+    function getSectionRatingPoints() {
+      const dur = getDuration();
+      if (!(dur > 0)) return [];
+
+      const times = [];
+      if (dur <= RATING_FIRST_DOT_S) {
+        times.push(Number((dur / 2).toFixed(3)));
+      } else {
+        for (let t = RATING_FIRST_DOT_S; t < dur; t += RATING_STEP_S) {
+          times.push(t);
+        }
+      }
+
+      const count = times.length;
+      return times.map((t, i) => {
+        const start = i === 0 ? 0 : Math.max(0, t - 5);
+        const end = i === count - 1 ? dur : Math.min(dur, t + 5);
+        const key = Math.round(t);
+        const rating = Math.max(0, Math.min(RATING_MAX_LEVEL, state.sectionRatingsMap.get(key) || 0));
+        return {
+          index: i,
+          time: Number(t.toFixed(3)),
+          start: Number(start.toFixed(3)),
+          end: Number(end.toFixed(3)),
+          rating,
+        };
+      });
+    }
+
+    function serializeSectionRatings() {
+      const pts = getSectionRatingPoints();
+      if (pts.length === 0) {
+        return Array.isArray(state.rawSectionRatings) ? state.rawSectionRatings : [];
+      }
+      const hasAny = pts.some((p) => p.rating > 0);
+      if (!hasAny) return [];
+      return pts.map((p) => ({
+        time: p.time,
+        start: p.start,
+        end: p.end,
+        rating: p.rating,
+      }));
+    }
+
+    function findClosestRatingPoint(sec, pts = getSectionRatingPoints()) {
+      if (!pts.length) return null;
+      let best = pts[0];
+      let bestDist = Math.abs(pts[0].time - sec);
+      for (let i = 1; i < pts.length; i++) {
+        const d = Math.abs(pts[i].time - sec);
+        if (d < bestDist) {
+          bestDist = d;
+          best = pts[i];
+        }
+      }
+      return best;
+    }
+
+    function findRatingPointAtTime(sec, pts = getSectionRatingPoints()) {
+      if (!pts.length) return null;
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        if (sec >= p.start && (sec < p.end || i === pts.length - 1)) return p;
+      }
+      return findClosestRatingPoint(sec, pts);
+    }
+
+    function flashRatingDot(idx) {
+      state.ratingFlashIdx = idx;
+      clearTimeout(state.ratingFlashTimer);
+      state.ratingFlashTimer = setTimeout(() => {
+        state.ratingFlashIdx = null;
+        drawRatingCanvasIfPresent();
+      }, 650);
+    }
+
+    function drawRatingCanvasIfPresent() {
+      const canvas = el.lanesContainer.querySelector('canvas[data-canvas-for="annotations:rating"]');
+      if (canvas) drawRatingCanvas(canvas);
+    }
+
+    function setSectionRatingByPoint(pt, newRating, { save = true, toast = false } = {}) {
+      if (!pt) return;
+      const clamped = Math.max(0, Math.min(RATING_MAX_LEVEL, Math.round(newRating)));
+      const key = Math.round(pt.time);
+      if (clamped === 0) {
+        state.sectionRatingsMap.delete(key);
+      } else {
+        state.sectionRatingsMap.set(key, clamped);
+      }
+      state.rawSectionRatings = serializeSectionRatings();
+      drawRatingCanvasIfPresent();
+      updateLaneMetadataLabels();
+      if (save) scheduleSave();
+      if (toast) {
+        showToast(`Like ${clamped}/3 · ${fmtTime(pt.start, false)}–${fmtTime(pt.end, false)}`);
+      }
+    }
+
+    function bumpClosestSectionRating() {
+      if (!state.currentTrackId) return;
+      const pts = getSectionRatingPoints();
+      if (!pts.length) return;
+      const cur = el.audio.currentTime || 0;
+      const closest = findClosestRatingPoint(cur, pts);
+      if (!closest) return;
+      const next = Math.min(RATING_MAX_LEVEL, closest.rating + 1);
+      state.lastUpRatedDotIdx = closest.index;
+      flashRatingDot(closest.index);
+      if (next !== closest.rating) {
+        setSectionRatingByPoint(closest, next, { save: true, toast: true });
+      } else {
+        drawRatingCanvasIfPresent();
+        showToast(`Already max 3/3 · ${fmtTime(closest.start, false)}–${fmtTime(closest.end, false)}`);
+      }
+    }
+
+    function lowerLastUpRatedSection() {
+      if (!state.currentTrackId) return;
+      const pts = getSectionRatingPoints();
+      if (!pts.length) return;
+      let target = null;
+      if (state.lastUpRatedDotIdx !== null && state.lastUpRatedDotIdx >= 0 && state.lastUpRatedDotIdx < pts.length) {
+        target = pts[state.lastUpRatedDotIdx];
+      } else {
+        target = findClosestRatingPoint(el.audio.currentTime || 0, pts);
+      }
+      if (!target) return;
+      const next = Math.max(0, target.rating - 1);
+      flashRatingDot(target.index);
+      if (next !== target.rating) {
+        setSectionRatingByPoint(target, next, { save: true, toast: true });
+      } else {
+        drawRatingCanvasIfPresent();
+        showToast(`Already 0/3 · ${fmtTime(target.start, false)}–${fmtTime(target.end, false)}`);
+      }
+    }
+
+    function clearTrackSectionRatings() {
+      if (!state.currentTrackId) return;
+      const pts = getSectionRatingPoints();
+      if (!pts.some((p) => p.rating > 0)) {
+        showToast("All section ratings are already 0");
+        return;
+      }
+      state.sectionRatingsMap.clear();
+      state.rawSectionRatings = [];
+      state.lastUpRatedDotIdx = null;
+      drawRatingCanvasIfPresent();
+      updateLaneMetadataLabels();
+      scheduleSave();
+      showToast("Reset all 10s section like ratings");
+    }
+
+    function drawRatingCanvas(canvas) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+
+      const w = rect.width;
+      const h = rect.height;
+      const win = getVisibleWindow();
+      ctx.clearRect(0, 0, w, h);
+
+      // Horizontal level gridlines (0, 1, 2, 3) + subtle left scale labels
+      for (let lvl = 0; lvl <= RATING_MAX_LEVEL; lvl++) {
+        const y = getRatingY(lvl, h);
+        ctx.strokeStyle = lvl === 0 ? "rgba(148, 163, 184, 0.22)" : "rgba(148, 163, 184, 0.11)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash(lvl === 0 ? [] : [3, 4]);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = lvl === 0 ? "rgba(148, 163, 184, 0.55)" : "rgba(251, 113, 133, 0.55)";
+        ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(lvl), 4, y);
+      }
+
+      const pts = getSectionRatingPoints();
+      if (!pts.length || win.span <= 0) return;
+
+      const xForTime = (t) => ((t - win.start) / win.span) * w;
+      const y0 = getRatingY(0, h);
+      const cur = el.audio.currentTime || 0;
+      const activePt = findClosestRatingPoint(cur, pts);
+      const focusIdx = state.ratingDragIdx !== null
+        ? state.ratingDragIdx
+        : (state.ratingHoverIdx !== null ? state.ratingHoverIdx : state.ratingFlashIdx);
+
+      // Draw 10s section range spans [start, end] and vertical dividers
+      for (let i = 0; i < pts.length; i++) {
+        const pt = pts[i];
+        if (pt.end < win.start || pt.start > win.end) continue;
+        const x1 = Math.max(0, xForTime(pt.start));
+        const x2 = Math.min(w, xForTime(pt.end));
+        const spanW = Math.max(1, x2 - x1);
+
+        // Subtle section boundary tick at start (every 10s)
+        if (pt.start > 0 && pt.start >= win.start && pt.start <= win.end) {
+          const bx = xForTime(pt.start);
+          ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(bx, RATING_PAD_TOP - 6);
+          ctx.lineTo(bx, y0);
+          ctx.stroke();
+        }
+
+        // Highlight active playhead section subtly
+        if (activePt && activePt.index === pt.index) {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.035)";
+          ctx.fillRect(x1, RATING_PAD_TOP - 6, spanW, y0 - (RATING_PAD_TOP - 6));
+        }
+
+        // Shaded 10s range bar for rated sections (represents 5s behind & 5s ahead)
+        if (pt.rating > 0) {
+          const yTop = getRatingY(pt.rating, h);
+          const alphas = [0, 0.13, 0.21, 0.30];
+          ctx.fillStyle = `rgba(251, 113, 133, ${alphas[pt.rating]})`;
+          ctx.fillRect(x1 + 0.5, yTop, Math.max(1, spanW - 1), y0 - yTop);
+
+          // Subtle top range cap showing the exact [start, end] coverage
+          ctx.fillStyle = `rgba(251, 113, 133, ${0.32 + pt.rating * 0.16})`;
+          ctx.fillRect(x1 + 0.5, yTop, Math.max(1, spanW - 1), 1.5);
+        }
+
+        // Highlight hovered / dragged / recently bumped section range
+        if (focusIdx === pt.index) {
+          ctx.fillStyle = "rgba(251, 113, 133, 0.16)";
+          ctx.fillRect(x1, RATING_PAD_TOP - 6, spanW, y0 - (RATING_PAD_TOP - 6));
+          ctx.strokeStyle = "rgba(251, 113, 133, 0.65)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x1 + 0.5, RATING_PAD_TOP - 5);
+          ctx.lineTo(x2 - 0.5, RATING_PAD_TOP - 5);
+          ctx.stroke();
+        }
+      }
+
+      // Draw soft area fill under the line graph
+      ctx.beginPath();
+      let started = false;
+      let firstX = 0;
+      let lastX = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const pt = pts[i];
+        const prev = i > 0 ? pts[i - 1] : null;
+        const next = i < pts.length - 1 ? pts[i + 1] : null;
+        if (pt.time < win.start && (!next || next.time < win.start)) continue;
+        if (pt.time > win.end && (!prev || prev.time > win.end)) break;
+        const x = xForTime(pt.time);
+        const y = getRatingY(pt.rating, h);
+        if (!started) {
+          ctx.moveTo(x, y);
+          firstX = x;
+          started = true;
+        } else {
+          ctx.lineTo(x, y);
+        }
+        lastX = x;
+      }
+      if (started) {
+        ctx.strokeStyle = "#fb7185";
+        ctx.lineWidth = 2;
+        ctx.lineJoin = "round";
+        ctx.stroke();
+
+        ctx.lineTo(lastX, y0);
+        ctx.lineTo(firstX, y0);
+        ctx.closePath();
+        const grad = ctx.createLinearGradient(0, RATING_PAD_TOP, 0, y0);
+        grad.addColorStop(0, "rgba(251, 113, 133, 0.24)");
+        grad.addColorStop(1, "rgba(251, 113, 133, 0.02)");
+        ctx.fillStyle = grad;
+        ctx.fill();
+      }
+
+      // Draw dots at 5s, 15s, 25s, ...
+      for (let i = 0; i < pts.length; i++) {
+        const pt = pts[i];
+        if (pt.time < win.start - 1 || pt.time > win.end + 1) continue;
+        const x = xForTime(pt.time);
+        const y = getRatingY(pt.rating, h);
+        const isDragged = state.ratingDragIdx === pt.index;
+        const isHovered = state.ratingHoverIdx === pt.index;
+        const isFlashed = state.ratingFlashIdx === pt.index;
+        const isLastUp = state.lastUpRatedDotIdx === pt.index;
+
+        // Outer ring for the dot targeted by Down Arrow
+        if (isLastUp) {
+          ctx.beginPath();
+          ctx.arc(x, y, 8.5, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(253, 164, 175, 0.75)";
+          ctx.lineWidth = 1.25;
+          ctx.setLineDash([2.5, 2]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        const baseRadius = pt.rating === 0 ? 3.5 : (4.3 + pt.rating * 0.45);
+        const r = (isDragged || isHovered || isFlashed) ? baseRadius + 1.8 : baseRadius;
+
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        if (pt.rating === 0) {
+          ctx.fillStyle = (isDragged || isHovered) ? "#475569" : "#1e293b";
+          ctx.fill();
+          ctx.strokeStyle = (isDragged || isHovered) ? "#fda4af" : "#64748b";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        } else {
+          const fills = ["", "#fda4af", "#fb7185", "#f43f5e"];
+          ctx.fillStyle = fills[pt.rating];
+          ctx.fill();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = isDragged ? 2 : 1.4;
+          ctx.stroke();
+        }
+
+        // Level label next to hovered/dragged/flashed dot
+        if (isDragged || isHovered || isFlashed) {
+          const labelY = Math.max(9, y - 11);
+          ctx.fillStyle = "#fff1f2";
+          ctx.font = "bold 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(String(pt.rating), x, labelY);
+        }
+      }
+    }
+
+    function bindRatingLaneInteraction(body, laneId) {
+      function clientToLocal(ev) {
+        const rect = body.getBoundingClientRect();
+        return {
+          x: ev.clientX - rect.left,
+          y: ev.clientY - rect.top,
+          w: rect.width,
+          h: rect.height,
+        };
+      }
+
+      function clientXToPct(clientX) {
+        const rect = body.getBoundingClientRect();
+        if (rect.width <= 0) return 0;
+        return Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+      }
+
+      function pctToTime(pct) {
+        const win = getVisibleWindow();
+        return win.start + (pct / 100) * win.span;
+      }
+
+      function hitTestDot(localX, localY, w, h) {
+        const pts = getSectionRatingPoints();
+        const win = getVisibleWindow();
+        if (!pts.length || win.span <= 0 || w <= 0) return null;
+
+        const xForTime = (t) => ((t - win.start) / win.span) * w;
+        const spacingPx = (RATING_STEP_S / win.span) * w;
+        const maxRadius = Math.min(15, Math.max(9, spacingPx * 0.45));
+
+        let bestIdx = null;
+        let bestDist = Infinity;
+        for (let i = 0; i < pts.length; i++) {
+          const pt = pts[i];
+          if (pt.time < win.start || pt.time > win.end) continue;
+          const dx = xForTime(pt.time) - localX;
+          const dy = getRatingY(pt.rating, h) - localY;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= maxRadius && dist < bestDist) {
+            bestDist = dist;
+            bestIdx = pt.index;
+          }
+        }
+        return bestIdx;
+      }
+
+      body.addEventListener("pointerdown", (ev) => {
+        if (ev.button !== 0) return;
+        if (ev.target.closest("button")) return;
+
+        const { x, y, w, h } = clientToLocal(ev);
+        const hitIdx = hitTestDot(x, y, w, h);
+        if (hitIdx !== null) {
+          state.ratingDragIdx = hitIdx;
+          state.ratingHoverIdx = hitIdx;
+          body.style.cursor = "ns-resize";
+          body.setPointerCapture(ev.pointerId);
+          const pts = getSectionRatingPoints();
+          const pt = pts[hitIdx];
+          const nextLvl = getRatingLevelFromY(y, h);
+          if (pt && nextLvl !== pt.rating) {
+            setSectionRatingByPoint(pt, nextLvl, { save: false });
+          } else {
+            drawRatingCanvasIfPresent();
+          }
+          syncHoverAcrossLanes(clientXToPct(ev.clientX), laneId);
+          return;
+        }
+
+        // Otherwise scrub audio as normal
+        state.isScrubbing = true;
+        state.segmentStopAt = null;
+        body.setPointerCapture(ev.pointerId);
+        const pct = clientXToPct(ev.clientX);
+        seekTo(pctToTime(pct));
+      });
+
+      body.addEventListener("pointermove", (ev) => {
+        const { x, y, w, h } = clientToLocal(ev);
+        const pct = clientXToPct(ev.clientX);
+
+        if (state.ratingDragIdx !== null) {
+          const pts = getSectionRatingPoints();
+          const pt = pts[state.ratingDragIdx];
+          if (pt) {
+            const nextLvl = getRatingLevelFromY(y, h);
+            if (nextLvl !== pt.rating) {
+              setSectionRatingByPoint(pt, nextLvl, { save: false });
+            }
+          }
+          syncHoverAcrossLanes(pct, laneId);
+          return;
+        }
+
+        const hitIdx = hitTestDot(x, y, w, h);
+        if (hitIdx !== state.ratingHoverIdx) {
+          state.ratingHoverIdx = hitIdx;
+          body.style.cursor = hitIdx !== null ? "ns-resize" : "pointer";
+          drawRatingCanvasIfPresent();
+        }
+        syncHoverAcrossLanes(pct, laneId);
+        if (state.isScrubbing) {
+          seekTo(pctToTime(pct));
+        }
+      });
+
+      function finishDrag(ev) {
+        if (state.ratingDragIdx !== null) {
+          state.ratingDragIdx = null;
+          if (ev && body.hasPointerCapture(ev.pointerId)) body.releasePointerCapture(ev.pointerId);
+          body.style.cursor = state.ratingHoverIdx !== null ? "ns-resize" : "pointer";
+          drawRatingCanvasIfPresent();
+          scheduleSave();
+          return;
+        }
+        if (state.isScrubbing) {
+          state.isScrubbing = false;
+          if (ev && body.hasPointerCapture(ev.pointerId)) body.releasePointerCapture(ev.pointerId);
+        }
+      }
+
+      body.addEventListener("pointerup", finishDrag);
+      body.addEventListener("pointercancel", finishDrag);
+
+      body.addEventListener("pointerleave", () => {
+        if (state.ratingDragIdx === null) {
+          if (state.ratingHoverIdx !== null) {
+            state.ratingHoverIdx = null;
+            body.style.cursor = "pointer";
+            drawRatingCanvasIfPresent();
+          }
+          if (!state.isScrubbing) syncHoverAcrossLanes(null, null);
         }
       });
     }
@@ -4985,6 +5848,14 @@
                 label += ` (#${sample.nearPeak.rank}${drv})`;
               }
             }
+          } else if (lid === "annotations:rating") {
+            const pts = getSectionRatingPoints();
+            const pt = state.ratingDragIdx !== null
+              ? pts[state.ratingDragIdx]
+              : (state.ratingHoverIdx !== null ? pts[state.ratingHoverIdx] : findRatingPointAtTime(t, pts));
+            if (pt) {
+              label += ` · Section ${fmtTime(pt.start, false)}–${fmtTime(pt.end, false)} · Like ${pt.rating}/3`;
+            }
           }
           badge.style.display = "block";
           badge.style.left = `${Math.max(10, Math.min(90, pct))}%`;
@@ -5367,6 +6238,7 @@
     el.laneSourceSelect.addEventListener("change", () => { el.laneSourceSelect.blur(); renderLaneViewOptions(); });
     el.laneViewSelect.addEventListener("change", () => { el.laneViewSelect.blur(); });
     el.addLaneBtn.addEventListener("click", () => { el.addLaneBtn.blur(); addSelectedLane(); });
+    el.toggleAllStemsLanesBtn.addEventListener("click", () => { el.toggleAllStemsLanesBtn.blur(); toggleAllStemsLanes(); });
 
     el.searchInput.addEventListener("input", applyTrackFilter);
     el.playlistFilter.addEventListener("change", applyTrackFilter);
@@ -6944,6 +7816,12 @@
       } else if (ev.key === "ArrowRight") {
         ev.preventDefault();
         seekRelative(ev.shiftKey ? 1 : 5);
+      } else if (ev.key === "ArrowUp") {
+        ev.preventDefault();
+        bumpClosestSectionRating();
+      } else if (ev.key === "ArrowDown") {
+        ev.preventDefault();
+        lowerLastUpRatedSection();
       } else if (ev.key === "v" || ev.key === "V") {
         ev.preventDefault();
         cycleAudioSource();

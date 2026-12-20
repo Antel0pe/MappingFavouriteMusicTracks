@@ -1,4 +1,4 @@
-"""Separate vocals/instrumental with htdemucs and extract neural vocal pitch (torchcrepe) and beats (beat_this)."""
+"""Separate 6 stems with htdemucs_6s and extract neural vocal pitch (torchcrepe) and beats (beat_this)."""
 
 from __future__ import annotations
 
@@ -23,6 +23,10 @@ from mapping_favourite_music_tracks.ingest import (
 DEFAULT_STEMS_DIR = DEFAULT_DATA_DIR / "stems"
 DEFAULT_FEATURES_DIR = DEFAULT_DATA_DIR / "features"
 
+DEMUCS_MODEL_NAME = "htdemucs_6s"
+DEMUCS_STEM_NAMES = ("vocals", "drums", "bass", "guitar", "piano", "other")
+ALL_STEM_SOURCES = ("vocals", "instrumental", "drums", "bass", "guitar", "piano", "other")
+
 DEMUCS_SR = 44100
 CREPE_SR = 16000
 CREPE_HOP_SAMPLES = 400  # 25 ms (40 Hz)
@@ -30,7 +34,7 @@ BEAT_THIS_SR = 22050
 BEAT_THIS_FPS = 50
 LOUDNESS_BINS = 420
 
-_DEMUCS_MODEL_CACHE = None
+_DEMUCS_MODEL_CACHE: dict[str, object] = {}
 _BEAT_THIS_CACHE: dict[str, object] = {}
 
 
@@ -44,15 +48,15 @@ def _get_beat_this_model(checkpoint: str = "final0"):
     return model
 
 
-def _get_demucs_model():
-    global _DEMUCS_MODEL_CACHE
-    if _DEMUCS_MODEL_CACHE is None:
+def _get_demucs_model(model_name: str = DEMUCS_MODEL_NAME):
+    model = _DEMUCS_MODEL_CACHE.get(model_name)
+    if model is None:
         from demucs.pretrained import get_model
 
-        model = get_model("htdemucs")
+        model = get_model(model_name)
         model.eval()
-        _DEMUCS_MODEL_CACHE = model
-    return _DEMUCS_MODEL_CACHE
+        _DEMUCS_MODEL_CACHE[model_name] = model
+    return model
 
 
 def _decode_audio_stereo(audio_path: Path, sample_rate: int = DEMUCS_SR) -> np.ndarray:
@@ -1067,10 +1071,13 @@ def _extract_beats_beat_this(
 
 def get_stem_paths(track_id: str, stems_dir: Path = DEFAULT_STEMS_DIR) -> dict[str, Path]:
     track_dir = stems_dir / track_id
-    return {
-        "vocals": track_dir / "vocals.opus",
-        "instrumental": track_dir / "instrumental.opus",
-    }
+    return {stem: track_dir / f"{stem}.opus" for stem in ALL_STEM_SOURCES}
+
+
+def get_available_stems(track_id: str, stems_dir: Path = DEFAULT_STEMS_DIR) -> list[str]:
+    """Return ordered list of stem names whose audio files exist on disk for track_id."""
+    stems = get_stem_paths(track_id, stems_dir)
+    return [stem for stem in ALL_STEM_SOURCES if stems[stem].exists() and stems[stem].stat().st_size > 0]
 
 
 def get_features_path(track_id: str, features_dir: Path = DEFAULT_FEATURES_DIR) -> Path:
@@ -1095,6 +1102,30 @@ def has_extracted_stems(
     try:
         data = json.loads(feat.read_text(encoding="utf-8"))
         return bool(data.get("vocal_pitch"))
+    except Exception:
+        return False
+
+
+def has_full_stems(
+    track_id: str,
+    stems_dir: Path = DEFAULT_STEMS_DIR,
+    features_dir: Path = DEFAULT_FEATURES_DIR,
+) -> bool:
+    """Return True only when all 6 htdemucs_6s stems + instrumental + loudness curves + vocal pitch exist."""
+    stems = get_stem_paths(track_id, stems_dir)
+    feat = get_features_path(track_id, features_dir)
+    if not feat.exists():
+        return False
+    for stem in ALL_STEM_SOURCES:
+        if not (stems[stem].exists() and stems[stem].stat().st_size > 0):
+            return False
+    try:
+        data = json.loads(feat.read_text(encoding="utf-8"))
+        loudness = data.get("loudness") if isinstance(data.get("loudness"), dict) else {}
+        return bool(data.get("vocal_pitch")) and all(
+            isinstance(loudness.get(stem), list) and len(loudness[stem]) > 0
+            for stem in ALL_STEM_SOURCES
+        )
     except Exception:
         return False
 
@@ -1202,9 +1233,10 @@ def separate_and_analyze_track(
     stems_dir: Path = DEFAULT_STEMS_DIR,
     features_dir: Path = DEFAULT_FEATURES_DIR,
     crepe_model: str = "tiny",
+    model_name: str = DEMUCS_MODEL_NAME,
     progress_cb: Callable[[str], None] | None = None,
 ) -> dict:
-    """Separate vocals/instrumental with htdemucs and extract loudness + neural vocal pitch."""
+    """Separate 6 stems with htdemucs_6s (+ instrumental mix) and extract loudness + neural vocal pitch."""
     import torch
     from demucs.apply import apply_model
 
@@ -1216,12 +1248,12 @@ def separate_and_analyze_track(
     mix_stereo = _decode_audio_stereo(audio_path, sample_rate=DEMUCS_SR)
     duration_s = round(mix_stereo.shape[1] / DEMUCS_SR, 3)
 
-    report("Loading htdemucs model...")
-    model = _get_demucs_model()
+    report(f"Loading {model_name} model...")
+    model = _get_demucs_model(model_name)
     source_names = list(model.sources)
     vocals_idx = source_names.index("vocals")
 
-    report("Separating vocals & instrumental with htdemucs...")
+    report(f"Separating {len(source_names)} stems with {model_name}...")
     mix_tensor = torch.from_numpy(mix_stereo).unsqueeze(0)
     with torch.no_grad():
         sources = apply_model(
@@ -1234,20 +1266,28 @@ def separate_and_analyze_track(
             progress=False,
         )[0]
 
-    vocals_stereo = sources[vocals_idx].cpu().numpy()
-    instrumental_stereo = (sources.sum(dim=0) - sources[vocals_idx]).cpu().numpy()
-
-    report("Saving vocals & instrumental audio stems...")
-    stem_paths = get_stem_paths(track_id, stems_dir)
-    _encode_stereo_opus(vocals_stereo, stem_paths["vocals"], sample_rate=DEMUCS_SR)
-    _encode_stereo_opus(instrumental_stereo, stem_paths["instrumental"], sample_rate=DEMUCS_SR)
-
-    report("Computing loudness envelopes...")
-    loudness = {
-        "full": _compute_loudness_curve(mix_stereo, LOUDNESS_BINS),
-        "vocals": _compute_loudness_curve(vocals_stereo, LOUDNESS_BINS),
-        "instrumental": _compute_loudness_curve(instrumental_stereo, LOUDNESS_BINS),
+    stem_arrays: dict[str, np.ndarray] = {
+        name: sources[idx].cpu().numpy()
+        for idx, name in enumerate(source_names)
     }
+    vocals_stereo = stem_arrays["vocals"]
+    instrumental_stereo = (sources.sum(dim=0) - sources[vocals_idx]).cpu().numpy()
+    stem_arrays["instrumental"] = instrumental_stereo
+
+    report("Saving isolated audio stems...")
+    stem_paths = get_stem_paths(track_id, stems_dir)
+    saved_stems: list[str] = []
+    for stem_name in ALL_STEM_SOURCES:
+        if stem_name in stem_arrays:
+            _encode_stereo_opus(stem_arrays[stem_name], stem_paths[stem_name], sample_rate=DEMUCS_SR)
+            saved_stems.append(stem_name)
+
+    report("Computing stem loudness envelopes...")
+    loudness: dict[str, list[float]] = {
+        "full": _compute_loudness_curve(mix_stereo, LOUDNESS_BINS),
+    }
+    for stem_name in saved_stems:
+        loudness[stem_name] = _compute_loudness_curve(stem_arrays[stem_name], LOUDNESS_BINS)
 
     report(f"Tracking vocal pitch with torchcrepe ({crepe_model})...")
     vocal_pitch = _extract_vocal_pitch_crepe(
@@ -1286,10 +1326,11 @@ def separate_and_analyze_track(
     }
 
     payload = {
-        "version": 1,
+        "version": 2,
         "track_id": track_id,
         "duration_s": duration_s,
-        "separator": "htdemucs",
+        "separator": model_name,
+        "stems": saved_stems,
         "loudness_bins": LOUDNESS_BINS,
         "loudness": loudness,
         "vocal_pitch": vocal_pitch,
@@ -1314,11 +1355,17 @@ def separate_and_analyze_track(
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         prog="extract-stems",
-        description="Separate vocals/instrumental (htdemucs) and extract neural vocal pitch (torchcrepe).",
+        description="Separate 6 stems (htdemucs_6s) and extract neural vocal pitch (torchcrepe).",
     )
     parser.add_argument("track_ids", nargs="*", help="Track ID(s) or substring(s) of track name to process.")
     parser.add_argument("--all", action="store_true", help="Process all downloaded tracks in manifest.csv.")
-    parser.add_argument("--force", action="store_true", help="Re-extract even if stems/features already exist.")
+    parser.add_argument(
+        "--backfill",
+        action="store_true",
+        help="Upgrade already-extracted tracks (missing any of the 6 htdemucs_6s stems) to full 6 stems.",
+    )
+    parser.add_argument("--force", action="store_true", help="Re-extract even if all 6 stems already exist.")
+    parser.add_argument("--model", default=DEMUCS_MODEL_NAME, help=f"Demucs model name (default: {DEMUCS_MODEL_NAME}).")
     parser.add_argument("--crepe-model", default="tiny", choices=("tiny", "full"), help="torchcrepe model size.")
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST_PATH)
     parser.add_argument("--audio-dir", type=Path, default=DEFAULT_AUDIO_DIR)
@@ -1326,33 +1373,52 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--features-dir", type=Path, default=DEFAULT_FEATURES_DIR)
     args = parser.parse_args(argv)
 
-    if not args.all and not args.track_ids:
-        parser.error("Provide one or more track IDs/name queries, or pass --all.")
+    if not args.all and not args.backfill and not args.track_ids:
+        parser.error("Provide one or more track IDs/name queries, --backfill, or --all.")
 
     df = pd.read_csv(args.manifest, dtype=str, keep_default_na=False) if args.manifest.exists() else pd.DataFrame()
+    manifest_map: dict[str, tuple[str, Path]] = {}
+    for _, row in df.iterrows():
+        sid = row.get("spotify_id", "").strip()
+        if not sid:
+            continue
+        ap = Path(row.get("audio_path", "").strip())
+        if not ap.exists():
+            ap = args.audio_dir / f"{sid}.opus"
+        if ap.exists():
+            label = f"{row.get('artist_names', '').strip()} - {row.get('track_name', '').strip()}"
+            manifest_map[sid] = (label, ap)
+
     targets: list[tuple[str, str, Path]] = []
 
     if args.all:
-        for _, row in df.iterrows():
-            sid = row.get("spotify_id", "").strip()
-            ap = Path(row.get("audio_path", "").strip())
-            if sid and ap.exists():
-                targets.append((sid, f"{row.get('artist_names', '')} - {row.get('track_name', '')}", ap))
+        for sid, (label, ap) in manifest_map.items():
+            targets.append((sid, label, ap))
+    elif args.backfill:
+        if args.stems_dir.exists():
+            for track_dir in sorted(args.stems_dir.iterdir()):
+                if not track_dir.is_dir():
+                    continue
+                sid = track_dir.name
+                if not args.force and has_full_stems(sid, args.stems_dir, args.features_dir):
+                    continue
+                if sid in manifest_map:
+                    label, ap = manifest_map[sid]
+                    targets.append((sid, label, ap))
+                else:
+                    cand = args.audio_dir / f"{sid}.opus"
+                    if cand.exists():
+                        targets.append((sid, sid, cand))
+                    else:
+                        print(f"[skip] Audio not found for existing stem dir: {sid}")
     else:
         for query in args.track_ids:
             q_low = query.lower()
             matched = False
-            for _, row in df.iterrows():
-                sid = row.get("spotify_id", "").strip()
-                tname = row.get("track_name", "").strip()
-                aname = row.get("artist_names", "").strip()
-                if sid == query or q_low in tname.lower() or q_low in f"{aname} {tname}".lower():
-                    ap = Path(row.get("audio_path", "").strip())
-                    if not ap.exists():
-                        ap = args.audio_dir / f"{sid}.opus"
-                    if ap.exists():
-                        targets.append((sid, f"{aname} - {tname}", ap))
-                        matched = True
+            for sid, (label, ap) in manifest_map.items():
+                if sid == query or q_low in label.lower():
+                    targets.append((sid, label, ap))
+                    matched = True
             if not matched:
                 cand = args.audio_dir / f"{query}.opus"
                 if cand.exists():
@@ -1368,20 +1434,26 @@ def main(argv: list[str] | None = None) -> None:
             seen.add(item[0])
             unique_targets.append(item)
 
-    for sid, label, ap in unique_targets:
-        if not args.force and has_extracted_stems(sid, args.stems_dir, args.features_dir):
-            print(f"[cached] {label} ({sid})")
+    if not unique_targets:
+        print("All targeted tracks already have full 6-stem extractions.")
+        return
+
+    total = len(unique_targets)
+    for idx, (sid, label, ap) in enumerate(unique_targets, start=1):
+        if not args.force and has_full_stems(sid, args.stems_dir, args.features_dir):
+            print(f"[{idx}/{total}][cached] {label} ({sid})")
             continue
-        print(f"[extract] {label} ({sid})...")
+        print(f"[{idx}/{total}][extract] {label} ({sid})...")
         separate_and_analyze_track(
             audio_path=ap,
             track_id=sid,
             stems_dir=args.stems_dir,
             features_dir=args.features_dir,
             crepe_model=args.crepe_model,
+            model_name=args.model,
             progress_cb=lambda m: print(f"  -> {m}"),
         )
-        print(f"[done] {label} ({sid})")
+        print(f"[{idx}/{total}][done] {label} ({sid})")
 
 
 def main_beats(argv: list[str] | None = None) -> None:
