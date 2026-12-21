@@ -899,6 +899,43 @@
       color: #38bdf8;
     }
 
+    .metric-legend-pill {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      opacity: 0.45;
+      transition: opacity 0.12s, background 0.12s, border-color 0.12s, color 0.12s;
+    }
+
+    .metric-legend-pill:hover {
+      opacity: 0.9;
+      border-color: var(--metric-color, var(--border));
+      color: var(--text);
+    }
+
+    .metric-legend-pill.active {
+      opacity: 1;
+      color: var(--text);
+      border-color: color-mix(in srgb, var(--metric-color, #38bdf8) 55%, transparent);
+      background: color-mix(in srgb, var(--metric-color, #38bdf8) 14%, transparent);
+    }
+
+    .metric-legend-swatch {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--metric-color, #38bdf8);
+      flex-shrink: 0;
+    }
+
     .beat-pulse-dot {
       width: 7px;
       height: 7px;
@@ -1039,12 +1076,18 @@
       font-weight: 700;
       font-size: 12px;
       color: var(--text);
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .lane-meta {
       font-family: var(--mono);
       font-size: 11px;
       color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
     }
 
     .lane-header-actions {
@@ -1097,6 +1140,7 @@
     .lane-body.kind-pitch { height: 112px; }
     .lane-body.kind-annotations { height: 54px; }
     .lane-body.kind-rating { height: 86px; }
+    .lane-body.kind-section_metrics { height: 118px; }
 
     .lane-canvas {
       display: block;
@@ -2560,6 +2604,18 @@
         requiresBeats: true,
         dotColor: "#38bdf8",
       },
+      "full:section_metrics": {
+        id: "full:section_metrics",
+        source: "full",
+        view: "section_metrics",
+        viewLabel: "Extracted Metrics",
+        title: "Extracted Metrics",
+        kind: "section_metrics",
+        requiresStems: true,
+        requiredStem: "drums",
+        requiresBeats: true,
+        dotColor: "#38bdf8",
+      },
       "vocals:loudness": {
         id: "vocals:loudness",
         source: "vocals",
@@ -2692,9 +2748,51 @@
       },
     };
 
-    const DEFAULT_LANES = ["full:loudness", "full:beats", "full:alt_tab", "vocals:pitch", "annotations:marks", "annotations:rating"];
-    const STORAGE_KEY_LANES = "mfmt_lanes_v5";
-    const LEGACY_STORAGE_KEY_LANES_V4 = "mfmt_lanes_v4";
+    const SECTION_METRIC_SERIES = [
+      {
+        key: "beat_presence",
+        label: "Beat",
+        fullLabel: "Audible Beat Presence (16th-note sharp-attack gate)",
+        color: "#38bdf8",
+        yOffsetPx: -2.1,
+        formatRaw: (w) => (w && w.raw && w.raw.beat_hits_per_s != null ? `${Number(w.raw.beat_hits_per_s).toFixed(1)}/s` : "—"),
+      },
+      {
+        key: "vocal_tone",
+        label: "Tone",
+        fullLabel: "Vocal Tone Energy / Projection (ring vs mumble & breathiness)",
+        color: "#fb923c",
+        yOffsetPx: -0.7,
+        formatRaw: (w) => (w && w.raw && w.raw.vocal_presence_pct != null ? `${Math.round(Number(w.raw.vocal_presence_pct))}%` : "inst"),
+      },
+      {
+        key: "vocal_pitch_floor",
+        label: "Pitch",
+        fullLabel: "Fixed Vocal Pitch Floor (C4 -> D#4 threshold)",
+        color: "#e879f9",
+        yOffsetPx: 0.7,
+        formatRaw: (w) => (
+          w && w.raw && w.raw.vocal_median_note
+            ? `${w.raw.vocal_median_note} (${Number(w.raw.vocal_median_midi).toFixed(1)})`
+            : "inst"
+        ),
+      },
+      {
+        key: "vocal_register_lift",
+        label: "Lift",
+        fullLabel: "Singer-Relative Vocal Register Lift (-0.5 to +1.0 st vs track median)",
+        color: "#34d399",
+        yOffsetPx: 2.1,
+        formatRaw: (w) => {
+          if (!w || !w.raw || w.raw.vocal_lift_st == null) return "inst";
+          const v = Number(w.raw.vocal_lift_st);
+          return `${v >= 0 ? "+" : ""}${v.toFixed(1)}st`;
+        },
+      },
+    ];
+
+    const DEFAULT_LANES = ["full:loudness", "annotations:marks", "annotations:rating", "full:section_metrics"];
+    const STORAGE_KEY_LANES = "mfmt_lanes_v6";
     const STORAGE_KEY_PITCH_FLOOR = "mfmt_pitch_floor_hz_v1";
     const STORAGE_KEY_INST_PITCH_FLOOR = "mfmt_inst_pitch_floor_hz_v1";
     const STORAGE_KEY_VOCAL_ENERGY_FLOOR = "mfmt_vocal_energy_floor_db_v1";
@@ -2751,26 +2849,6 @@
             if (unique.length > 0) return unique;
           }
         }
-        // One-time migration from v4: keep user's lane order and insert Like Rating lane
-        const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY_LANES_V4);
-        if (legacyRaw) {
-          const parsed = JSON.parse(legacyRaw);
-          if (Array.isArray(parsed)) {
-            const unique = [];
-            for (const id of parsed) {
-              if (LANE_CATALOG[id] && !unique.includes(id)) unique.push(id);
-            }
-            if (unique.length > 0) {
-              if (!unique.includes("annotations:rating")) {
-                const annIdx = unique.indexOf("annotations:marks");
-                if (annIdx >= 0) unique.splice(annIdx + 1, 0, "annotations:rating");
-                else unique.push("annotations:rating");
-              }
-              persistLanes(unique);
-              return unique;
-            }
-          }
-        }
         return [...DEFAULT_LANES];
       } catch {
         return [...DEFAULT_LANES];
@@ -2811,6 +2889,13 @@
       ratingDragIdx: null,
       ratingFlashIdx: null,
       ratingFlashTimer: null,
+      sectionMetricsVisible: {
+        beat_presence: true,
+        vocal_tone: true,
+        vocal_pitch_floor: true,
+        vocal_register_lift: true,
+      },
+      metricsHoverTime: null,
       trackTier: null,
       trackNote: "",
       activeSectionStart: null,
@@ -4134,6 +4219,7 @@
       state.ratingHoverIdx = null;
       state.ratingDragIdx = null;
       state.ratingFlashIdx = null;
+      state.metricsHoverTime = null;
       clearTimeout(state.ratingFlashTimer);
       state.ratingFlashTimer = null;
       state.sectionRatingsMap = new Map();
@@ -4403,6 +4489,26 @@
           actions.appendChild(resetBtn);
         }
 
+        if (def.kind === "section_metrics") {
+          SECTION_METRIC_SERIES.forEach((series) => {
+            const pill = document.createElement("button");
+            pill.type = "button";
+            const isOn = state.sectionMetricsVisible[series.key] !== false;
+            pill.className = `metric-legend-pill ${isOn ? "active" : ""}`;
+            pill.style.setProperty("--metric-color", series.color);
+            pill.title = `${series.fullLabel} — click to toggle`;
+            pill.innerHTML = `<span class="metric-legend-swatch"></span><span>${escapeHtml(series.label)}</span>`;
+            pill.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              pill.blur();
+              state.sectionMetricsVisible[series.key] = !(state.sectionMetricsVisible[series.key] !== false);
+              pill.classList.toggle("active", state.sectionMetricsVisible[series.key]);
+              drawAllCanvases();
+            });
+            actions.appendChild(pill);
+          });
+        }
+
         const upBtn = document.createElement("button");
         upBtn.className = "lane-icon-btn";
         upBtn.textContent = "↑";
@@ -4435,7 +4541,7 @@
         body.className = `lane-body kind-${def.kind}`;
         body.dataset.laneId = laneId;
 
-        if (def.kind === "waveform" || def.kind === "pitch" || def.kind === "beats" || def.kind === "alt_tab" || def.kind === "rating") {
+        if (def.kind === "waveform" || def.kind === "pitch" || def.kind === "beats" || def.kind === "alt_tab" || def.kind === "rating" || def.kind === "section_metrics") {
           const canvas = document.createElement("canvas");
           canvas.className = "lane-canvas";
           canvas.dataset.canvasFor = laneId;
@@ -4449,7 +4555,9 @@
                   && state.features
                   && (def.kind === "pitch"
                     ? Boolean(state.features.vocal_pitch)
-                    : Boolean(state.features.loudness && Array.isArray(state.features.loudness[def.source])))
+                    : def.kind === "section_metrics"
+                      ? Boolean(state.availableStems.includes("vocals") && state.features.vocal_pitch)
+                      : Boolean(state.features.loudness && Array.isArray(state.features.loudness[def.source])))
                 )
               : Boolean(stemsReady);
 
@@ -4654,6 +4762,39 @@
           }
         }
       }
+
+      const metricsMeta = el.lanesContainer.querySelector('[data-meta-for="full:section_metrics"]');
+      if (metricsMeta) {
+        const sm = state.features && state.features.section_metrics;
+        if (sm && Array.isArray(sm.windows) && sm.windows.length > 0) {
+          const refTime = state.metricsHoverTime !== null ? state.metricsHoverTime : (el.audio.currentTime || 0);
+          const w = findSectionMetricsWindowAtTime(refTime);
+          if (w) {
+            const rng = `${fmtTime(w.start_s, false)}–${fmtTime(w.end_s, false)}`;
+            const beatVal = Math.round((Number(w.beat_presence) || 0) * 100);
+            const beatRaw = w.raw && w.raw.beat_hits_per_s != null ? `${Number(w.raw.beat_hits_per_s).toFixed(1)}/s` : "—";
+            if (w.is_voiced) {
+              const toneVal = w.vocal_tone != null ? Math.round(Number(w.vocal_tone) * 100) : "—";
+              const toneRaw = w.raw && w.raw.vocal_presence_pct != null ? `${Math.round(Number(w.raw.vocal_presence_pct))}%` : "—";
+              const pitchVal = w.vocal_pitch_floor != null ? Math.round(Number(w.vocal_pitch_floor) * 100) : "—";
+              const pitchRaw = w.raw && w.raw.vocal_median_note ? `${w.raw.vocal_median_note} (${Number(w.raw.vocal_median_midi).toFixed(1)})` : "—";
+              const liftVal = w.vocal_register_lift != null ? Math.round(Number(w.vocal_register_lift) * 100) : "—";
+              const liftRaw = w.raw && w.raw.vocal_lift_st != null ? `${Number(w.raw.vocal_lift_st) >= 0 ? "+" : ""}${Number(w.raw.vocal_lift_st).toFixed(1)}st` : "—";
+              metricsMeta.textContent = `${rng} · B ${beatVal} · T ${toneVal} · P ${pitchVal} · L ${liftVal}`;
+              metricsMeta.title = `${rng} · Beat ${beatVal} (${beatRaw}) · Tone ${toneVal} (${toneRaw}) · Pitch ${pitchVal} (${pitchRaw}) · Lift ${liftVal} (${liftRaw})`;
+            } else {
+              metricsMeta.textContent = `${rng} · B ${beatVal} · Inst`;
+              metricsMeta.title = `${rng} · Beat ${beatVal} (${beatRaw}) · Instrumental`;
+            }
+          } else {
+            metricsMeta.textContent = "0–100 · 10s sections";
+            metricsMeta.title = "";
+          }
+        } else {
+          metricsMeta.textContent = "Needs 6 stems + beats";
+          metricsMeta.title = "";
+        }
+      }
     }
 
     function toggleBeatClick() {
@@ -4682,6 +4823,8 @@
           drawAltTabCanvas(canvas);
         } else if (def.kind === "rating") {
           drawRatingCanvas(canvas);
+        } else if (def.kind === "section_metrics") {
+          drawSectionMetricsCanvas(canvas);
         }
       });
     }
@@ -5371,6 +5514,35 @@
         }
       }
 
+      // Draw audible off-grid / 16th-note syncopated drum hits when Felt highlight is active
+      const sm = state.features && state.features.section_metrics;
+      if (showFelt && sm && Array.isArray(sm.audible_hit_times) && sm.audible_hit_times.length > 0) {
+        const baseBottom = h - 10;
+        ctx.lineWidth = 1.1;
+        for (let i = 0; i < sm.audible_hit_times.length; i++) {
+          const ht = Number(sm.audible_hit_times[i]);
+          if (ht < win.start || ht > win.end) continue;
+          // Skip hits already covered by a quarter-note beat marker
+          let nearQuarter = false;
+          for (let j = 0; j < beats.length; j++) {
+            const diff = beats[j] - ht;
+            if (Math.abs(diff) <= 0.055) {
+              nearQuarter = true;
+              break;
+            }
+            if (diff > 0.06) break;
+          }
+          if (nearQuarter) continue;
+          const x = ((ht - win.start) / win.span) * w;
+          const played = ht <= curTime;
+          ctx.strokeStyle = played ? "rgba(56, 189, 248, 0.58)" : "rgba(56, 189, 248, 0.30)";
+          ctx.beginPath();
+          ctx.moveTo(x, baseBottom);
+          ctx.lineTo(x, baseBottom - 11);
+          ctx.stroke();
+        }
+      }
+
       // Legend hint on bottom-left
       ctx.textAlign = "left";
       ctx.textBaseline = "bottom";
@@ -5520,6 +5692,191 @@
       ctx.textBaseline = "bottom";
       ctx.fillStyle = "rgba(148, 163, 184, 0.55)";
       ctx.fillText("50%", 4, y50 - 2);
+    }
+
+    /* ---------- Extracted Metrics Lane (4 Core Section Metrics, 0-100 scale) ---------- */
+
+    function findSectionMetricsWindowAtTime(sec) {
+      const sm = state.features && state.features.section_metrics;
+      if (!sm || !Array.isArray(sm.windows) || sm.windows.length === 0) return null;
+      const wins = sm.windows;
+      for (let i = 0; i < wins.length; i++) {
+        const w = wins[i];
+        if (sec >= w.start_s && (sec < w.end_s || i === wins.length - 1)) return w;
+      }
+      let best = wins[0];
+      let bestDist = Math.abs((wins[0].time_s ?? 0) - sec);
+      for (let i = 1; i < wins.length; i++) {
+        const d = Math.abs((wins[i].time_s ?? 0) - sec);
+        if (d < bestDist) {
+          bestDist = d;
+          best = wins[i];
+        }
+      }
+      return best;
+    }
+
+    function drawSectionMetricsCanvas(canvas) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+
+      const w = rect.width;
+      const h = rect.height;
+      const win = getVisibleWindow();
+      ctx.clearRect(0, 0, w, h);
+
+      const padTop = 14;
+      const padBottom = 14;
+      const plotH = Math.max(16, h - padTop - padBottom);
+      const yForScore = (score01, offsetPx = 0) => {
+        const clamped = Math.max(0, Math.min(1, Number(score01) || 0));
+        return Math.max(4, Math.min(h - 4, padTop + (1 - clamped) * plotH + offsetPx));
+      };
+
+      // Horizontal 0 / 50 / 100 guide lines + left scale labels
+      const guides = [
+        { val: 0, label: "0", solid: true },
+        { val: 0.5, label: "50", solid: false },
+        { val: 1.0, label: "100", solid: false },
+      ];
+      ctx.font = "9px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      for (const g of guides) {
+        const y = yForScore(g.val, 0);
+        ctx.strokeStyle = g.solid ? "rgba(148, 163, 184, 0.22)" : "rgba(148, 163, 184, 0.12)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash(g.solid ? [] : [3, 4]);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = "rgba(148, 163, 184, 0.58)";
+        ctx.fillText(g.label, 4, y);
+      }
+
+      const sm = state.features && state.features.section_metrics;
+      if (!sm || !Array.isArray(sm.windows) || sm.windows.length === 0 || win.span <= 0) return;
+
+      const windows = sm.windows;
+      const xForTime = (t) => ((t - win.start) / win.span) * w;
+      const cur = el.audio.currentTime || 0;
+      const activeWin = findSectionMetricsWindowAtTime(cur);
+      const hoverWin = state.metricsHoverTime !== null ? findSectionMetricsWindowAtTime(state.metricsHoverTime) : null;
+      const yTopPlot = padTop - 4;
+      const yBotPlot = padTop + plotH + 2;
+
+      // Draw 10s section grid dividers, instrumental tint, and active/hover section highlight
+      for (let i = 0; i < windows.length; i++) {
+        const mw = windows[i];
+        if (mw.end_s < win.start || mw.start_s > win.end) continue;
+        const x1 = Math.max(0, xForTime(mw.start_s));
+        const x2 = Math.min(w, xForTime(mw.end_s));
+        const spanW = Math.max(1, x2 - x1);
+
+        if (mw.start_s > 0 && mw.start_s >= win.start && mw.start_s <= win.end) {
+          const bx = xForTime(mw.start_s);
+          ctx.strokeStyle = "rgba(148, 163, 184, 0.13)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(bx, yTopPlot);
+          ctx.lineTo(bx, yBotPlot);
+          ctx.stroke();
+        }
+
+        if (!mw.is_voiced) {
+          ctx.fillStyle = "rgba(148, 163, 184, 0.045)";
+          ctx.fillRect(x1, yTopPlot, spanW, yBotPlot - yTopPlot);
+          if (spanW >= 24) {
+            ctx.fillStyle = "rgba(148, 163, 184, 0.42)";
+            ctx.font = "600 8px ui-monospace, SFMono-Regular, Menlo, monospace";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "bottom";
+            ctx.fillText("INST", (x1 + x2) / 2, h - 2);
+          }
+        }
+
+        if (activeWin && activeWin.index === mw.index) {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.04)";
+          ctx.fillRect(x1, yTopPlot, spanW, yBotPlot - yTopPlot);
+        }
+
+        if (hoverWin && hoverWin.index === mw.index) {
+          ctx.fillStyle = "rgba(56, 189, 248, 0.08)";
+          ctx.fillRect(x1, yTopPlot, spanW, yBotPlot - yTopPlot);
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x1 + 0.5, yTopPlot);
+          ctx.lineTo(x2 - 0.5, yTopPlot);
+          ctx.stroke();
+        }
+      }
+
+      // Draw each of the 4 metric lines & section center dots
+      SECTION_METRIC_SERIES.forEach((series) => {
+        if (state.sectionMetricsVisible[series.key] === false) return;
+
+        // Line segments (breaking cleanly across null / unvoiced windows)
+        ctx.strokeStyle = series.color;
+        ctx.lineWidth = 2.0;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        let inSeg = false;
+        for (let i = 0; i < windows.length; i++) {
+          const mw = windows[i];
+          const val = mw[series.key];
+          if (val === null || val === undefined || !Number.isFinite(Number(val))) {
+            inSeg = false;
+            continue;
+          }
+          const prev = i > 0 ? windows[i - 1] : null;
+          const next = i < windows.length - 1 ? windows[i + 1] : null;
+          if (mw.time_s < win.start && (!next || next.time_s < win.start)) continue;
+          if (mw.time_s > win.end && (!prev || prev.time_s > win.end)) {
+            inSeg = false;
+            break;
+          }
+          const x = xForTime(mw.time_s);
+          const y = yForScore(val, series.yOffsetPx);
+          if (!inSeg) {
+            ctx.moveTo(x, y);
+            inSeg = true;
+          } else {
+            ctx.lineTo(x, y);
+          }
+        }
+        ctx.stroke();
+
+        // Dots at each 10s section center (aligned 1:1 with Like Rating dots)
+        for (let i = 0; i < windows.length; i++) {
+          const mw = windows[i];
+          const val = mw[series.key];
+          if (val === null || val === undefined || !Number.isFinite(Number(val))) continue;
+          if (mw.time_s < win.start - 1 || mw.time_s > win.end + 1) continue;
+          const x = xForTime(mw.time_s);
+          const y = yForScore(val, series.yOffsetPx);
+          const isFocus = (hoverWin && hoverWin.index === mw.index) || (activeWin && activeWin.index === mw.index);
+          const r = isFocus ? 3.8 : 2.6;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fillStyle = series.color;
+          ctx.fill();
+          if (isFocus) {
+            ctx.strokeStyle = "#0c0f14";
+            ctx.lineWidth = 1.25;
+            ctx.stroke();
+          }
+        }
+      });
     }
 
     function drawWaveformCanvas(canvas, def) {
@@ -5813,6 +6170,13 @@
     function syncHoverAcrossLanes(pct, activeLaneId) {
       const win = getVisibleWindow();
       const t = pct !== null && win.span > 0 ? win.start + (pct / 100) * win.span : 0;
+      const nextMetricsHover = pct !== null && win.span > 0 ? t : null;
+      if (state.metricsHoverTime !== nextMetricsHover) {
+        state.metricsHoverTime = nextMetricsHover;
+        const smCanvas = el.lanesContainer.querySelector('canvas[data-canvas-for="full:section_metrics"]');
+        if (smCanvas) drawSectionMetricsCanvas(smCanvas);
+        updateLaneMetadataLabels();
+      }
       el.lanesContainer.querySelectorAll(".lane-body").forEach((body) => {
         const line = body.querySelector(".hover-line");
         const badge = body.querySelector(".hover-badge");
@@ -5856,10 +6220,38 @@
             if (pt) {
               label += ` · Section ${fmtTime(pt.start, false)}–${fmtTime(pt.end, false)} · Like ${pt.rating}/3`;
             }
+          } else if (lid === "full:section_metrics") {
+            const mw = findSectionMetricsWindowAtTime(t);
+            if (mw) {
+              const parts = [`${fmtTime(mw.start_s, false)}–${fmtTime(mw.end_s, false)}`];
+              if (state.sectionMetricsVisible.beat_presence !== false) {
+                parts.push(`Beat ${Math.round((Number(mw.beat_presence) || 0) * 100)} (${SECTION_METRIC_SERIES[0].formatRaw(mw)})`);
+              }
+              if (mw.is_voiced) {
+                for (let si = 1; si < SECTION_METRIC_SERIES.length; si++) {
+                  const s = SECTION_METRIC_SERIES[si];
+                  if (state.sectionMetricsVisible[s.key] === false) continue;
+                  const val = mw[s.key];
+                  if (val !== null && val !== undefined) {
+                    parts.push(`${s.label} ${Math.round(Number(val) * 100)} (${s.formatRaw(mw)})`);
+                  }
+                }
+              } else {
+                parts.push("Instrumental");
+              }
+              label = parts.join(" · ");
+            }
           }
-          badge.style.display = "block";
-          badge.style.left = `${Math.max(10, Math.min(90, pct))}%`;
           badge.textContent = label;
+          badge.style.display = "block";
+          const bodyW = body.clientWidth || 1;
+          const badgeW = badge.offsetWidth || 0;
+          const desiredX = (pct / 100) * bodyW;
+          const halfW = badgeW / 2;
+          const clampedX = badgeW + 8 >= bodyW
+            ? bodyW / 2
+            : Math.max(halfW + 4, Math.min(bodyW - halfW - 4, desiredX));
+          badge.style.left = `${clampedX}px`;
         } else {
           badge.style.display = "none";
         }

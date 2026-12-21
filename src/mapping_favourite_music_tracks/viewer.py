@@ -19,9 +19,12 @@ from mapping_favourite_music_tracks.audio_analysis import (
     ALL_STEM_SOURCES,
     DEFAULT_FEATURES_DIR,
     DEFAULT_STEMS_DIR,
+    FELT_BEATS_DRUM_METHOD,
+    SECTION_METRICS_METHOD,
     ensure_alt_tab_predictions,
     ensure_felt_beats,
     ensure_instrumental_pitch,
+    ensure_section_metrics,
     ensure_vocal_energy,
     extract_beats_for_track,
     get_available_stems,
@@ -497,13 +500,29 @@ class ViewerApp:
                 features = ensure_alt_tab_predictions(track_id, audio_path, self.stems_dir, self.features_dir) or features
             except Exception:
                 pass
+        if stems_ready and beats_ready and features:
+            sm_obj = features.get("section_metrics") if isinstance(features.get("section_metrics"), dict) else {}
+            beats_obj_sm = features.get("beats") if isinstance(features.get("beats"), dict) else {}
+            has_drums_stem = "drums" in available_stems
+            needs_section_metrics = has_drums_stem and (
+                sm_obj.get("method") != SECTION_METRICS_METHOD
+                or not isinstance(sm_obj.get("windows"), list)
+                or len(sm_obj.get("windows") or []) == 0
+                or beats_obj_sm.get("felt_method") != FELT_BEATS_DRUM_METHOD
+            )
+            if needs_section_metrics:
+                try:
+                    audio_path = self.get_audio_path(track_id, source="full")
+                    features = ensure_section_metrics(track_id, audio_path, self.stems_dir, self.features_dir) or features
+                except Exception:
+                    pass
         if beats_ready and features:
             beats_obj = features.get("beats") if isinstance(features.get("beats"), dict) else {}
             needs_felt = (
                 not isinstance(beats_obj.get("felt_strength"), list)
                 or len(beats_obj.get("felt_strength") or []) != len(beats_obj.get("beat_times") or [])
-                or beats_obj.get("felt_method") != "hpss_kick_snap_v1"
-                or (stems_ready and beats_obj.get("felt_source") != "instrumental")
+                or beats_obj.get("felt_method") not in ("hpss_kick_snap_v1", FELT_BEATS_DRUM_METHOD)
+                or (stems_ready and beats_obj.get("felt_source") not in ("drums", "instrumental"))
             )
             if needs_felt:
                 try:

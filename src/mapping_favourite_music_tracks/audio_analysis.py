@@ -85,6 +85,31 @@ def _decode_audio_stereo(audio_path: Path, sample_rate: int = DEMUCS_SR) -> np.n
     return stereo
 
 
+def _decode_audio_mono(audio_path: Path, sample_rate: int = 22050) -> np.ndarray:
+    """Decode any audio file via ffmpeg directly into a mono float32 1D array."""
+    cmd = [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-i",
+        str(audio_path),
+        "-f",
+        "f32le",
+        "-acodec",
+        "pcm_f32le",
+        "-ac",
+        "1",
+        "-ar",
+        str(sample_rate),
+        "-",
+    ]
+    raw = subprocess.check_output(cmd)
+    data = np.frombuffer(raw, dtype=np.float32)
+    if data.size == 0:
+        raise RuntimeError(f"Decoded empty audio from {audio_path}")
+    return data.copy()
+
+
 def _encode_stereo_opus(stereo: np.ndarray, output_path: Path, sample_rate: int = DEMUCS_SR) -> None:
     """Encode float32 stereo array (2, N) to a compact local .opus file via ffmpeg."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -972,9 +997,9 @@ def ensure_felt_beats(
     has_valid_felt = (
         isinstance(existing_felt, list)
         and len(existing_felt) == len(beats["beat_times"])
-        and beats.get("felt_method") == "hpss_kick_snap_v1"
+        and beats.get("felt_method") in ("hpss_kick_snap_v1", FELT_BEATS_DRUM_METHOD)
     )
-    if has_valid_felt and (beats.get("felt_source") == "instrumental" or not has_inst):
+    if has_valid_felt and (beats.get("felt_source") in ("drums", "instrumental") or not has_inst):
         return existing
 
     src_path: Path | None = inst_path if has_inst else audio_path
@@ -995,6 +1020,487 @@ def ensure_felt_beats(
         "felt_strength": felt,
     }
     payload = {**existing, "beats": updated_beats}
+    _save_features_payload(payload, track_id, features_dir)
+    return payload
+
+
+SECTION_METRICS_METHOD = "section_core_4metrics_v1"
+SECTION_METRICS_WINDOW_S = 10.0
+SECTION_METRICS_FIRST_CENTER_S = 5.0
+FELT_BEATS_DRUM_METHOD = "drum_sharp_attack_16th_v2"
+_NOTE_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+
+
+def _midi_to_note_name(midi: float) -> str:
+    r = int(math.floor(float(midi) + 0.5))
+    octave = (r // 12) - 1
+    return f"{_NOTE_NAMES[r % 12]}{octave}"
+
+
+def _rms_envelope_fast(sig: np.ndarray, hop_s: float, win_s: float, sr: int) -> tuple[np.ndarray, np.ndarray]:
+    """Compute a centered sliding RMS envelope at regular hop_s intervals."""
+    n = len(sig)
+    if n == 0:
+        return np.zeros(0, dtype=np.float64), np.zeros(0, dtype=np.float32)
+    hop = max(1, int(round(hop_s * sr)))
+    win = max(1, int(round(win_s * sr)))
+    sq = sig.astype(np.float64) ** 2
+    cs = np.concatenate([[0.0], np.cumsum(sq)])
+    centers = np.arange(0, n, hop)
+    i0 = np.clip(centers - win // 2, 0, n)
+    i1 = np.clip(i0 + win, 0, n)
+    cnt = np.maximum(1, i1 - i0)
+    env = np.sqrt((cs[i1] - cs[i0]) / cnt + 1e-12).astype(np.float32)
+    return centers / float(sr), env
+
+
+def _smooth_vocal_pitch_midi(midi_raw: np.ndarray, hop_s: float = 0.025) -> np.ndarray:
+    """Smooth raw torchcrepe MIDI (~125-150 ms median + moving average) across contiguous voiced runs."""
+    n = len(midi_raw)
+    smoothed = np.full(n, np.nan, dtype=np.float64)
+    if n == 0:
+        return smoothed
+    # ~125-150 ms window in frames (5 frames @ 25ms = 125ms)
+    win = max(3, int(round(0.135 / max(0.005, hop_s))))
+    if win % 2 == 0:
+        win += 1
+    i = 0
+    while i < n:
+        if not math.isfinite(midi_raw[i]):
+            i += 1
+            continue
+        j = i
+        while j < n and math.isfinite(midi_raw[j]):
+            j += 1
+        seg = midi_raw[i:j]
+        length = j - i
+        if length >= win:
+            med = median_filter(seg, size=win, mode="nearest")
+            smoothed[i:j] = uniform_filter1d(med, size=win, mode="nearest")
+        elif length >= 3:
+            smoothed[i:j] = median_filter(seg, size=3, mode="nearest")
+        else:
+            smoothed[i:j] = seg
+        i = j
+    return smoothed
+
+
+def _normalize_active_mix_gain(mix_mono: np.ndarray, sr: int = 22050) -> float:
+    """Compute a single per-track gain scaling active mix loudness (>120 Hz RMS) to 0.15."""
+    if mix_mono.size < 64:
+        return 1.0
+    sos_hp = butter(2, 120.0, btype="highpass", fs=sr, output="sos")
+    mix_k = sosfiltfilt(sos_hp, mix_mono.astype(np.float64))
+    _, mk_env = _rms_envelope_fast(mix_k, hop_s=0.05, win_s=0.4, sr=sr)
+    if mk_env.size == 0:
+        return 1.0
+    max_env = float(np.max(mk_env))
+    active = mk_env > (max_env * 0.1)
+    ref_rms = (
+        float(np.sqrt(np.mean(mk_env[active] ** 2)))
+        if active.any()
+        else float(np.sqrt(np.mean(mk_env ** 2)) + 1e-6)
+    )
+    return 0.15 / max(ref_rms, 1e-6)
+
+
+def _extract_section_metrics(
+    drums_mono: np.ndarray,
+    vocals_mono: np.ndarray,
+    non_drums_mono: np.ndarray,
+    features: dict,
+    sample_rate: int = 22050,
+    window_s: float = SECTION_METRICS_WINDOW_S,
+    first_center_s: float = SECTION_METRICS_FIRST_CENTER_S,
+) -> tuple[dict[str, object], list[float] | None]:
+    """Compute the 4 core human-perceptible section metrics (10s windows aligned with viewer grid)
+    and upgraded sharp-attack per-beat felt_strength on the isolated drums stem.
+    """
+    sr = sample_rate
+    n = min(len(drums_mono), len(vocals_mono), len(non_drums_mono))
+    if n < sr:
+        return (
+            {
+                "version": 1,
+                "method": SECTION_METRICS_METHOD,
+                "window_s": window_s,
+                "first_center_s": first_center_s,
+                "bpm": None,
+                "subdivision": 4,
+                "track_median_midi": None,
+                "track_median_note": None,
+                "audible_hit_times": [],
+                "windows": [],
+            },
+            None,
+        )
+
+    drums_mono = np.asarray(drums_mono[:n], dtype=np.float32)
+    vocals_mono = np.asarray(vocals_mono[:n], dtype=np.float32)
+    non_drums_mono = np.asarray(non_drums_mono[:n], dtype=np.float32)
+    mix_mono = drums_mono + non_drums_mono
+    dur = float(features.get("duration_s") or (n / sr))
+    audio_dur = n / float(sr)
+
+    # Normalize overall active mix loudness and apply identical gain scale to all stems
+    gain = _normalize_active_mix_gain(mix_mono, sr=sr)
+    drums_n = drums_mono * gain
+    vocals_n = vocals_mono * gain
+    non_drums_n = non_drums_mono * gain
+
+    # --- Metric 1: Audible Beat Presence (16th-Note Sharp-Attack Gate) ---
+    hop_s = 0.005  # 5 ms envelope grid (200 Hz)
+    sos_low = butter(4, [40.0, 170.0], btype="bandpass", fs=sr, output="sos")
+    sos_snap = butter(4, [200.0, 4500.0], btype="bandpass", fs=sr, output="sos")
+
+    t_env, low_env = _rms_envelope_fast(sosfiltfilt(sos_low, drums_n.astype(np.float64)), hop_s, 0.025, sr)
+    _, snap_env = _rms_envelope_fast(sosfiltfilt(sos_snap, drums_n.astype(np.float64)), hop_s, 0.015, sr)
+    _, nd_env = _rms_envelope_fast(non_drums_n, hop_s, 0.100, sr)
+
+    low_db = 20.0 * np.log10(low_env + 1e-6)
+    snap_db = 20.0 * np.log10(snap_env + 1e-6)
+    nd_db = 20.0 * np.log10(nd_env + 1e-6)
+
+    beats = features.get("beats") if isinstance(features.get("beats"), dict) else {}
+    beat_times_list = beats.get("beat_times") if isinstance(beats.get("beat_times"), list) else []
+    bt = np.array(beat_times_list, dtype=np.float64)
+    raw_bpm = beats.get("bpm")
+    bpm = float(raw_bpm) if raw_bpm is not None and math.isfinite(float(raw_bpm)) and float(raw_bpm) > 0 else None
+
+    ibis = np.diff(bt) if len(bt) >= 2 else np.array([60.0 / (bpm or 110.0)])
+    valid_ibis = ibis[(ibis >= 0.2) & (ibis <= 2.0)]
+    med_ibi = float(np.median(valid_ibis)) if valid_ibis.size > 0 else (60.0 / (bpm or 110.0))
+    if bpm is None:
+        bpm = round(60.0 / max(0.2, med_ibi), 1)
+
+    # Double-time edge case: if beat tracker locked onto BPM >= 140, subdivide by 2 instead of 4
+    subdiv = 2 if bpm >= 140.0 else 4
+    slot_step = med_ibi / float(subdiv)
+
+    slots: list[float] = []
+    if len(bt) >= 2:
+        t = float(bt[0]) - slot_step
+        pre: list[float] = []
+        while t >= 0.0:
+            pre.append(t)
+            t -= slot_step
+        slots.extend(reversed(pre))
+        for i in range(len(bt) - 1):
+            ibi = float(bt[i + 1] - bt[i])
+            if 0.2 <= ibi <= max(2.0, 1.8 * med_ibi):
+                for k in range(subdiv):
+                    slots.append(float(bt[i]) + k * (ibi / float(subdiv)))
+            else:
+                t = float(bt[i])
+                while t < float(bt[i + 1]) - 0.5 * slot_step:
+                    slots.append(t)
+                    t += slot_step
+        t = float(bt[-1])
+        while t <= audio_dur:
+            slots.append(t)
+            t += slot_step
+    else:
+        slots = [float(x) for x in np.arange(0.0, audio_dur, slot_step)]
+
+    def _score_slot_at(t_center: float, half_w: float) -> tuple[float, float]:
+        """Evaluate low punch (40-170Hz) and mid/high snap (200-4500Hz) around t_center.
+        Returns (clarity_score_0_to_1, peak_time_s) where passing hits score >= 0.55.
+        """
+        i0 = max(0, int(round((t_center - half_w) / hop_s)))
+        i1 = min(len(t_env), int(round((t_center + half_w) / hop_s)) + 1)
+        if i1 <= i0:
+            return 0.0, t_center
+        best_clarity = 0.0
+        best_t = t_center
+        for band_db in (low_db, snap_db):
+            rel_idx = int(np.argmax(band_db[i0:i1]))
+            p_idx = i0 + rel_idx
+            p_db = float(band_db[p_idx])
+            if p_db < -38.0:  # Noise floor gate (ignores silent tape hiss / residual bleed)
+                continue
+            pre_a = max(0, p_idx - 7)  # ~35 ms prior
+            pre_b = max(0, p_idx - 1)  # ~5 ms prior
+            if pre_b <= pre_a:
+                continue
+            pre_db = float(np.min(band_db[pre_a:pre_b]))
+            attack_db = p_db - pre_db
+            bg_db = float(nd_db[p_idx])
+            margin_db = p_db - bg_db
+            # Two gates: >= 4.5 dB sharp attack within ~30 ms AND >= -12 dB vs simultaneous non-drum mix
+            if attack_db >= 4.5 and margin_db >= -12.0:
+                atk_norm = min(1.0, max(0.0, (attack_db - 4.5) / 7.5))
+                mrg_norm = min(1.0, max(0.0, (margin_db - (-12.0)) / 10.0))
+                clarity = 0.55 + 0.45 * (0.65 * atk_norm + 0.35 * mrg_norm)
+                if clarity > best_clarity:
+                    best_clarity = clarity
+                    best_t = float(t_env[p_idx])
+        return best_clarity, best_t
+
+    half_win = min(0.050, 0.45 * slot_step)
+    min_refractory = max(0.055, 0.55 * slot_step)
+    hits: list[tuple[float, float]] = []
+    for ts in slots:
+        clarity, hit_t = _score_slot_at(ts, half_win)
+        if clarity > 0.0:
+            if hits and (hit_t - hits[-1][0]) < min_refractory:
+                if clarity > hits[-1][1]:
+                    hits[-1] = (hit_t, clarity)
+            else:
+                hits.append((hit_t, clarity))
+
+    # Upgrade per-beat felt_strength for neural beat markers using the same sharp-attack + mix-audibility gate
+    upgraded_felt: list[float] | None = None
+    if len(bt) > 0:
+        upgraded_felt = []
+        beat_half_w = min(0.055, 0.45 * med_ibi)
+        for t_beat in bt:
+            clarity, _ = _score_slot_at(float(t_beat), beat_half_w)
+            upgraded_felt.append(round(float(clarity), 3))
+
+    # --- Metric 2: Vocal Tone Energy / Projection (Unified Ring vs Mumble & Breathiness) ---
+    freqs, t_stft, Z = stft(vocals_n, fs=sr, nperseg=1024, noverlap=512)
+    pwr = np.abs(Z) ** 2
+    hum_mask = (freqs >= 130.0) & (freqs <= 800.0)
+    pres_mask = (freqs >= 1500.0) & (freqs <= 4500.0)
+    air_mask = (freqs >= 5200.0) & (freqs <= 8000.0)
+    p_hum = pwr[hum_mask, :].sum(axis=0)
+    p_pres = pwr[pres_mask, :].sum(axis=0)
+    p_air = pwr[air_mask, :].sum(axis=0)
+    frame_voc_pwr = pwr.sum(axis=0)
+    peak_voc_pwr = float(np.max(frame_voc_pwr)) if frame_voc_pwr.size > 0 else 0.0
+    voc_pwr_floor = max(1e-10, peak_voc_pwr * (10.0 ** (-4.0)))  # -40 dB below vocal peak
+
+    # --- Metrics 3 & 4: Smoothed Vocal Pitch Floor & Singer-Relative Register Lift ---
+    vp = features.get("vocal_pitch") if isinstance(features.get("vocal_pitch"), dict) else {}
+    hop_vp = float(vp.get("hop_s", 0.025))
+    midi_raw = np.array(
+        [np.nan if x is None else float(x) for x in (vp.get("midi") or [])],
+        dtype=np.float64,
+    )
+    t_vp = np.arange(len(midi_raw), dtype=np.float64) * hop_vp
+    sm_midi = _smooth_vocal_pitch_midi(midi_raw, hop_s=hop_vp)
+
+    all_voiced = sm_midi[np.isfinite(sm_midi)]
+    track_median_midi = float(np.median(all_voiced)) if all_voiced.size > 0 else None
+
+    if len(t_vp) > 0 and len(t_stft) > 0:
+        vp_voiced_stft = np.interp(t_stft, t_vp, np.isfinite(sm_midi).astype(np.float64)) >= 0.5
+    else:
+        vp_voiced_stft = np.zeros(len(t_stft), dtype=bool)
+    active_voc_stft = vp_voiced_stft & (frame_voc_pwr > voc_pwr_floor)
+
+    # Build window grid aligned identically with viewer's 10s section grid (centers at 5, 15, 25, ...)
+    centers: list[float] = []
+    if dur <= first_center_s:
+        centers.append(round(dur / 2.0, 3))
+    else:
+        tc = first_center_s
+        while tc < dur:
+            centers.append(round(tc, 3))
+            tc += window_s
+
+    hit_times_arr = np.array([h[0] for h in hits], dtype=np.float64)
+    hit_clar_arr = np.array([h[1] for h in hits], dtype=np.float64)
+
+    windows_out: list[dict[str, object]] = []
+    n_win = len(centers)
+    half_step = window_s / 2.0
+    for idx, tc in enumerate(centers):
+        ws = 0.0 if idx == 0 else max(0.0, tc - half_step)
+        we = dur if idx == n_win - 1 else min(dur, tc + half_step)
+        wdur = max(0.1, we - ws)
+
+        # Metric 1 window score: combines attack clarity + continuity across window + steady hit rate
+        in_win = (hit_times_arr >= ws) & (hit_times_arr < we) if hit_times_arr.size > 0 else np.zeros(0, dtype=bool)
+        w_hit_times = hit_times_arr[in_win]
+        w_hit_clars = hit_clar_arr[in_win]
+        hit_count = int(w_hit_times.size)
+        hits_per_s = hit_count / wdur
+
+        n_sub = max(1, int(round(wdur / 2.0)))
+        sub_edges = np.linspace(ws, we, n_sub + 1)
+        filled_subs = 0
+        if hit_count > 0:
+            for k in range(n_sub):
+                if np.any((w_hit_times >= sub_edges[k]) & (w_hit_times < sub_edges[k + 1])):
+                    filled_subs += 1
+        continuity = filled_subs / float(n_sub)
+        primary_clarity = float(np.percentile(w_hit_clars, 70)) if hit_count > 0 else 0.0
+        rate_sat = min(1.0, hits_per_s / 1.5)
+        beat_score = float(np.clip(rate_sat * continuity * primary_clarity, 0.0, 1.0))
+
+        # Vocal activity check for Metrics 2, 3, 4
+        vm = (t_vp >= ws) & (t_vp < we) & np.isfinite(sm_midi) if len(t_vp) > 0 else np.zeros(0, dtype=bool)
+        voiced_frames = int(vm.sum())
+        voiced_s = voiced_frames * hop_vp
+        voiced_ratio = min(1.0, voiced_s / wdur)
+        min_voiced_s = min(1.0, 0.25 * wdur)
+        is_voiced = voiced_s >= min_voiced_s and track_median_midi is not None
+
+        if is_voiced:
+            med_midi = float(np.median(sm_midi[vm]))
+            # Metric 3: Fixed Vocal Pitch Floor (0.0 @ 60.0 C4 -> 1.0 @ 63.5 ~D#4, clamped)
+            pitch_floor_score = float(np.clip((med_midi - 60.0) / 3.5, 0.0, 1.0))
+            # Metric 4: Singer-Relative Register Lift (-0.5 st -> 0.0, +1.0 st -> 1.0, clamped)
+            lift_st = med_midi - float(track_median_midi)
+            register_lift_score = float(np.clip((lift_st + 0.5) / 1.5, 0.0, 1.0))
+
+            # Metric 2: Vocal Tone Energy / Projection (Presence / (BaseHum + Presence + 2.5 * Air))
+            sm = (t_stft >= ws) & (t_stft < we) & active_voc_stft
+            if int(sm.sum()) >= 5:
+                hum_p = float(np.mean(p_hum[sm]))
+                pres_p = float(np.mean(p_pres[sm]))
+                air_p = float(np.mean(p_air[sm]))
+                presence_share = pres_p / (hum_p + pres_p + 2.5 * air_p + 1e-12)
+                tone_score = float(np.clip((presence_share - 0.08) / (0.24 - 0.08), 0.0, 1.0))
+            else:
+                presence_share = 0.0
+                tone_score = 0.0
+
+            windows_out.append(
+                {
+                    "index": idx,
+                    "time_s": round(tc, 3),
+                    "start_s": round(ws, 3),
+                    "end_s": round(we, 3),
+                    "is_voiced": True,
+                    "voiced_ratio": round(voiced_ratio, 3),
+                    "beat_presence": round(beat_score, 3),
+                    "vocal_tone": round(tone_score, 3),
+                    "vocal_pitch_floor": round(pitch_floor_score, 3),
+                    "vocal_register_lift": round(register_lift_score, 3),
+                    "raw": {
+                        "beat_hits_per_s": round(hits_per_s, 2),
+                        "beat_continuity": round(continuity, 3),
+                        "beat_hits_count": hit_count,
+                        "vocal_presence_pct": round(presence_share * 100.0, 1),
+                        "vocal_median_midi": round(med_midi, 1),
+                        "vocal_median_note": _midi_to_note_name(med_midi),
+                        "vocal_lift_st": round(lift_st, 2),
+                    },
+                }
+            )
+        else:
+            windows_out.append(
+                {
+                    "index": idx,
+                    "time_s": round(tc, 3),
+                    "start_s": round(ws, 3),
+                    "end_s": round(we, 3),
+                    "is_voiced": False,
+                    "voiced_ratio": round(voiced_ratio, 3),
+                    "beat_presence": round(beat_score, 3),
+                    "vocal_tone": None,
+                    "vocal_pitch_floor": None,
+                    "vocal_register_lift": None,
+                    "raw": {
+                        "beat_hits_per_s": round(hits_per_s, 2),
+                        "beat_continuity": round(continuity, 3),
+                        "beat_hits_count": hit_count,
+                        "vocal_presence_pct": None,
+                        "vocal_median_midi": None,
+                        "vocal_median_note": None,
+                        "vocal_lift_st": None,
+                    },
+                }
+            )
+
+    section_metrics_payload: dict[str, object] = {
+        "version": 1,
+        "method": SECTION_METRICS_METHOD,
+        "window_s": window_s,
+        "first_center_s": first_center_s,
+        "bpm": round(bpm, 1) if bpm is not None else None,
+        "subdivision": subdiv,
+        "track_median_midi": round(track_median_midi, 2) if track_median_midi is not None else None,
+        "track_median_note": _midi_to_note_name(track_median_midi) if track_median_midi is not None else None,
+        "audible_hit_times": [round(float(t), 3) for t, _ in hits],
+        "windows": windows_out,
+    }
+    return section_metrics_payload, upgraded_felt
+
+
+def ensure_section_metrics(
+    track_id: str,
+    audio_path: Path | None = None,
+    stems_dir: Path = DEFAULT_STEMS_DIR,
+    features_dir: Path = DEFAULT_FEATURES_DIR,
+) -> dict | None:
+    """Compute and cache 4 core section metrics (and upgraded drum felt beats) if missing."""
+    existing = load_track_features(track_id, features_dir)
+    if not existing:
+        return None
+    sm = existing.get("section_metrics")
+    beats = existing.get("beats") if isinstance(existing.get("beats"), dict) else None
+    has_sm = (
+        isinstance(sm, dict)
+        and sm.get("method") == SECTION_METRICS_METHOD
+        and isinstance(sm.get("windows"), list)
+        and len(sm["windows"]) > 0
+    )
+    has_upgraded_felt = (
+        beats is None
+        or (
+            isinstance(beats.get("felt_strength"), list)
+            and len(beats.get("felt_strength") or []) == len(beats.get("beat_times") or [])
+            and beats.get("felt_method") == FELT_BEATS_DRUM_METHOD
+        )
+    )
+    if has_sm and has_upgraded_felt:
+        return existing
+
+    if not (isinstance(existing.get("vocal_pitch"), dict) and isinstance(beats, dict)):
+        return existing
+
+    stems = get_stem_paths(track_id, stems_dir)
+    required = ("drums", "vocals")
+    if not all(stems[s].exists() and stems[s].stat().st_size > 0 for s in required):
+        return existing
+
+    sr = 22050
+    drums_mono = _decode_audio_mono(stems["drums"], sample_rate=sr)
+    vocals_mono = _decode_audio_mono(stems["vocals"], sample_rate=sr)
+
+    # Reconstruct phase-exact non-drum mix by summing isolated non-drum stems when available
+    other_stems = ("bass", "guitar", "piano", "other")
+    if all(stems[s].exists() and stems[s].stat().st_size > 0 for s in other_stems):
+        parts = [vocals_mono] + [_decode_audio_mono(stems[s], sample_rate=sr) for s in other_stems]
+        m = min(len(drums_mono), *(len(p) for p in parts))
+        drums_mono = drums_mono[:m]
+        vocals_mono = vocals_mono[:m]
+        non_drums_mono = np.zeros(m, dtype=np.float32)
+        for p in parts:
+            non_drums_mono += p[:m]
+    else:
+        src_path = audio_path
+        if src_path is None:
+            cand = DEFAULT_AUDIO_DIR / f"{track_id}.opus"
+            if cand.exists():
+                src_path = cand
+        if src_path is not None and src_path.exists():
+            mix_mono = _decode_audio_mono(src_path, sample_rate=sr)
+            m = min(len(drums_mono), len(vocals_mono), len(mix_mono))
+            drums_mono = drums_mono[:m]
+            vocals_mono = vocals_mono[:m]
+            non_drums_mono = mix_mono[:m] - drums_mono
+        else:
+            return existing
+
+    section_metrics, upgraded_felt = _extract_section_metrics(
+        drums_mono=drums_mono,
+        vocals_mono=vocals_mono,
+        non_drums_mono=non_drums_mono,
+        features=existing,
+        sample_rate=sr,
+    )
+    payload = {**existing, "section_metrics": section_metrics}
+    if upgraded_felt is not None and isinstance(beats, dict) and len(upgraded_felt) == len(beats.get("beat_times") or []):
+        payload["beats"] = {
+            **beats,
+            "felt_method": FELT_BEATS_DRUM_METHOD,
+            "felt_source": "drums",
+            "felt_strength": upgraded_felt,
+        }
     _save_features_payload(payload, track_id, features_dir)
     return payload
 
@@ -1345,6 +1851,34 @@ def separate_and_analyze_track(
     voc_22k = resample_poly(np.mean(vocals_stereo, axis=0), 22050 // g, DEMUCS_SR // g).astype(np.float32, copy=False)
     inst_22k = resample_poly(np.mean(instrumental_stereo, axis=0), 22050 // g, DEMUCS_SR // g).astype(np.float32, copy=False)
     payload["alt_tab"] = _extract_alt_tab_predictions(mix_22k, voc_22k, inst_22k, payload, sample_rate=22050)
+
+    if "drums" in stem_arrays:
+        report("Computing 4 core section metrics...")
+        drums_22k = resample_poly(np.mean(stem_arrays["drums"], axis=0), 22050 // g, DEMUCS_SR // g).astype(
+            np.float32, copy=False
+        )
+        non_drum_stereo = np.zeros_like(vocals_stereo)
+        for sname in ("vocals", "bass", "guitar", "piano", "other"):
+            if sname in stem_arrays:
+                non_drum_stereo = non_drum_stereo + stem_arrays[sname]
+        non_drums_22k = resample_poly(np.mean(non_drum_stereo, axis=0), 22050 // g, DEMUCS_SR // g).astype(
+            np.float32, copy=False
+        )
+        section_metrics, upgraded_felt = _extract_section_metrics(
+            drums_mono=drums_22k,
+            vocals_mono=voc_22k,
+            non_drums_mono=non_drums_22k,
+            features=payload,
+            sample_rate=22050,
+        )
+        payload["section_metrics"] = section_metrics
+        if upgraded_felt is not None and len(upgraded_felt) == len(beats.get("beat_times") or []):
+            payload["beats"] = {
+                **beats,
+                "felt_method": FELT_BEATS_DRUM_METHOD,
+                "felt_source": "drums",
+                "felt_strength": upgraded_felt,
+            }
 
     _save_features_payload(payload, track_id, features_dir)
 
