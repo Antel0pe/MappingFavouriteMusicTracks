@@ -63,3 +63,11 @@
   - strict same-window overlap (`drum AND vocal energy`, `rho = +0.42`) performed worse than keeping **vocal energy** (`rho = +0.48`) and **sustained chorus lift** (`rho = +0.37`) separate; their simple sum is the strongest signal so far (`rho = +0.59, p = 0.005`), and the current 6-metric scorecard correlates at `rho = +0.47 (p = 0.031)`
 - **open questions / next:** test the current 6-metric scorecard blind on fresh unannotated tracks before adding more rules; remaining untested `?` slots are **felt BPM** (true `drums` stem), **vocal clarity**, and **vocal pacing**
 
+## 2026-12-20
+
+- **candidate metrics from `polo` section analysis (apparent in liked songs, holding off as core metrics for now until clearer how broadly they generalize):**
+  - **anthemic vocal layering / doubling:** liked chorus sections often widen into stacked/doubled or harmonized vocals on the isolated vocal stem rather than staying a dry solo voice (*One of One*, *Dream About You*, *picket fence*)
+  - **sing-along pace (syllabic flow rate):** steady, active vocal syllable pacing seems common across liked sections (whereas slower singing pace stood out on *Over That*), though uncertain how universally required it is across different song styles
+  - **song dynamicity / evolving elements:** rather than a narrow "chorus loudness lift" rule, having enough dynamic variation across elements (shifts in pitch, loudness, arrangement/texture) to keep the song feeling fresh and moving rather than static throughout seems relevant
+
+

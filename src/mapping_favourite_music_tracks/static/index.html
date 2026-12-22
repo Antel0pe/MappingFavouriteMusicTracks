@@ -5781,13 +5781,19 @@
         const x2 = Math.min(w, xForTime(mw.end_s));
         const spanW = Math.max(1, x2 - x1);
 
+        // Subtle alternating column shading so each 10s section block reads distinctly
+        if (i % 2 === 1) {
+          ctx.fillStyle = "rgba(148, 163, 184, 0.04)";
+          ctx.fillRect(x1, 0, spanW, h);
+        }
+
         if (mw.start_s > 0 && mw.start_s >= win.start && mw.start_s <= win.end) {
           const bx = xForTime(mw.start_s);
-          ctx.strokeStyle = "rgba(148, 163, 184, 0.13)";
-          ctx.lineWidth = 1;
+          ctx.strokeStyle = "rgba(148, 163, 184, 0.36)";
+          ctx.lineWidth = 1.5;
           ctx.beginPath();
-          ctx.moveTo(bx, yTopPlot);
-          ctx.lineTo(bx, yBotPlot);
+          ctx.moveTo(bx, 0);
+          ctx.lineTo(bx, h);
           ctx.stroke();
         }
 
