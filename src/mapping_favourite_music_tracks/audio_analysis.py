@@ -1024,10 +1024,10 @@ def ensure_felt_beats(
     return payload
 
 
-SECTION_METRICS_METHOD = "section_core_4metrics_v1"
+SECTION_METRICS_METHOD = "section_core_4metrics_v2"
 SECTION_METRICS_WINDOW_S = 10.0
 SECTION_METRICS_FIRST_CENTER_S = 5.0
-FELT_BEATS_DRUM_METHOD = "drum_sharp_attack_16th_v2"
+FELT_BEATS_DRUM_METHOD = "drum_sharp_attack_16th_v3"
 _NOTE_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
 
@@ -1206,8 +1206,8 @@ def _extract_section_metrics(
         """Evaluate low punch (40-170Hz) and mid/high snap (200-4500Hz) around t_center.
         Returns (clarity_score_0_to_1, peak_time_s) where passing hits score >= 0.55.
         """
-        i0 = max(0, int(round((t_center - half_w) / hop_s)))
-        i1 = min(len(t_env), int(round((t_center + half_w) / hop_s)) + 1)
+        i0 = int(np.searchsorted(t_env, t_center - half_w, side="left"))
+        i1 = int(np.searchsorted(t_env, t_center + half_w, side="right"))
         if i1 <= i0:
             return 0.0, t_center
         best_clarity = 0.0
