@@ -1024,7 +1024,7 @@ def ensure_felt_beats(
     return payload
 
 
-SECTION_METRICS_METHOD = "section_core_4metrics_v2"
+SECTION_METRICS_METHOD = "section_core_5metrics_v3"
 SECTION_METRICS_WINDOW_S = 10.0
 SECTION_METRICS_FIRST_CENTER_S = 5.0
 FELT_BEATS_DRUM_METHOD = "drum_sharp_attack_16th_v3"
@@ -1113,7 +1113,7 @@ def _extract_section_metrics(
     window_s: float = SECTION_METRICS_WINDOW_S,
     first_center_s: float = SECTION_METRICS_FIRST_CENTER_S,
 ) -> tuple[dict[str, object], list[float] | None]:
-    """Compute the 4 core human-perceptible section metrics (10s windows aligned with viewer grid)
+    """Compute the 5 core human-perceptible section metrics (10s windows aligned with viewer grid)
     and upgraded sharp-attack per-beat felt_strength on the isolated drums stem.
     """
     sr = sample_rate
@@ -1280,6 +1280,12 @@ def _extract_section_metrics(
     t_vp = np.arange(len(midi_raw), dtype=np.float64) * hop_vp
     sm_midi = _smooth_vocal_pitch_midi(midi_raw, hop_s=hop_vp)
 
+    # --- Metric 5: Vocal Syllabic Pace (4-8 Hz envelope modulation share in 300-2500 Hz) ---
+    sos_pace = butter(4, [300.0, 2500.0], btype="bandpass", fs=sr, output="sos")
+    voc_pace_sig = sosfiltfilt(sos_pace, vocals_n.astype(np.float64))
+    t_pace, voc_pace_env = _rms_envelope_fast(voc_pace_sig, hop_s=0.010, win_s=0.050, sr=sr)
+    pace_dt = float(t_pace[1] - t_pace[0]) if len(t_pace) >= 2 else 0.010
+
     all_voiced = sm_midi[np.isfinite(sm_midi)]
     track_median_midi = float(np.median(all_voiced)) if all_voiced.size > 0 else None
 
@@ -1329,7 +1335,7 @@ def _extract_section_metrics(
         rate_sat = min(1.0, hits_per_s / 1.5)
         beat_score = float(np.clip(rate_sat * continuity * primary_clarity, 0.0, 1.0))
 
-        # Vocal activity check for Metrics 2, 3, 4
+        # Vocal activity check for Metrics 2, 3, 4, 5
         vm = (t_vp >= ws) & (t_vp < we) & np.isfinite(sm_midi) if len(t_vp) > 0 else np.zeros(0, dtype=bool)
         voiced_frames = int(vm.sum())
         voiced_s = voiced_frames * hop_vp
@@ -1357,6 +1363,27 @@ def _extract_section_metrics(
                 presence_share = 0.0
                 tone_score = 0.0
 
+            # Metric 5: Vocal Syllabic Pace (4-8 Hz / 0.5-20 Hz modulation share, linear 7% -> 17%)
+            p0 = int(np.searchsorted(t_pace, ws, side="left"))
+            p1 = int(np.searchsorted(t_pace, we, side="left"))
+            ew = voc_pace_env[p0:p1]
+            if len(ew) >= 64:
+                ew_mean = float(np.mean(ew))
+                if ew_mean > 1e-9:
+                    env_ac = (ew.astype(np.float64) / ew_mean) - 1.0
+                    spec = np.abs(np.fft.rfft(env_ac * np.hanning(len(env_ac)))) ** 2
+                    mf = np.fft.rfftfreq(len(env_ac), d=pace_dt)
+                    e_tot = float(spec[(mf >= 0.5) & (mf <= 20.0)].sum())
+                    if e_tot > 1e-12:
+                        mod48_share = float(spec[(mf >= 4.0) & (mf <= 8.0)].sum()) / e_tot
+                    else:
+                        mod48_share = 0.0
+                else:
+                    mod48_share = 0.0
+            else:
+                mod48_share = 0.0
+            pace_score = float(np.clip((mod48_share - 0.07) / (0.17 - 0.07), 0.0, 1.0))
+
             windows_out.append(
                 {
                     "index": idx,
@@ -1369,6 +1396,7 @@ def _extract_section_metrics(
                     "vocal_tone": round(tone_score, 3),
                     "vocal_pitch_floor": round(pitch_floor_score, 3),
                     "vocal_register_lift": round(register_lift_score, 3),
+                    "vocal_pace": round(pace_score, 3),
                     "raw": {
                         "beat_hits_per_s": round(hits_per_s, 2),
                         "beat_continuity": round(continuity, 3),
@@ -1377,6 +1405,7 @@ def _extract_section_metrics(
                         "vocal_median_midi": round(med_midi, 1),
                         "vocal_median_note": _midi_to_note_name(med_midi),
                         "vocal_lift_st": round(lift_st, 2),
+                        "vocal_mod48_pct": round(mod48_share * 100.0, 1),
                     },
                 }
             )
@@ -1393,6 +1422,7 @@ def _extract_section_metrics(
                     "vocal_tone": None,
                     "vocal_pitch_floor": None,
                     "vocal_register_lift": None,
+                    "vocal_pace": None,
                     "raw": {
                         "beat_hits_per_s": round(hits_per_s, 2),
                         "beat_continuity": round(continuity, 3),
@@ -1401,6 +1431,7 @@ def _extract_section_metrics(
                         "vocal_median_midi": None,
                         "vocal_median_note": None,
                         "vocal_lift_st": None,
+                        "vocal_mod48_pct": None,
                     },
                 }
             )
@@ -1426,7 +1457,7 @@ def ensure_section_metrics(
     stems_dir: Path = DEFAULT_STEMS_DIR,
     features_dir: Path = DEFAULT_FEATURES_DIR,
 ) -> dict | None:
-    """Compute and cache 4 core section metrics (and upgraded drum felt beats) if missing."""
+    """Compute and cache 5 core section metrics (and upgraded drum felt beats) if missing."""
     existing = load_track_features(track_id, features_dir)
     if not existing:
         return None
@@ -1853,7 +1884,7 @@ def separate_and_analyze_track(
     payload["alt_tab"] = _extract_alt_tab_predictions(mix_22k, voc_22k, inst_22k, payload, sample_rate=22050)
 
     if "drums" in stem_arrays:
-        report("Computing 4 core section metrics...")
+        report("Computing 5 core section metrics...")
         drums_22k = resample_poly(np.mean(stem_arrays["drums"], axis=0), 22050 // g, DEMUCS_SR // g).astype(
             np.float32, copy=False
         )

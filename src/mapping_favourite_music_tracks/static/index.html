@@ -2754,7 +2754,7 @@
         label: "Beat",
         fullLabel: "Audible Beat Presence (16th-note sharp-attack gate)",
         color: "#38bdf8",
-        yOffsetPx: -2.1,
+        yOffsetPx: -2.4,
         formatRaw: (w) => (w && w.raw && w.raw.beat_hits_per_s != null ? `${Number(w.raw.beat_hits_per_s).toFixed(1)}/s` : "—"),
       },
       {
@@ -2762,7 +2762,7 @@
         label: "Tone",
         fullLabel: "Vocal Tone Energy / Projection (ring vs mumble & breathiness)",
         color: "#fb923c",
-        yOffsetPx: -0.7,
+        yOffsetPx: -1.2,
         formatRaw: (w) => (w && w.raw && w.raw.vocal_presence_pct != null ? `${Math.round(Number(w.raw.vocal_presence_pct))}%` : "inst"),
       },
       {
@@ -2770,7 +2770,7 @@
         label: "Pitch",
         fullLabel: "Fixed Vocal Pitch Floor (C4 -> D#4 threshold)",
         color: "#e879f9",
-        yOffsetPx: 0.7,
+        yOffsetPx: 0.0,
         formatRaw: (w) => (
           w && w.raw && w.raw.vocal_median_note
             ? `${w.raw.vocal_median_note} (${Number(w.raw.vocal_median_midi).toFixed(1)})`
@@ -2782,12 +2782,20 @@
         label: "Lift",
         fullLabel: "Singer-Relative Vocal Register Lift (-0.5 to +1.0 st vs track median)",
         color: "#34d399",
-        yOffsetPx: 2.1,
+        yOffsetPx: 1.2,
         formatRaw: (w) => {
           if (!w || !w.raw || w.raw.vocal_lift_st == null) return "inst";
           const v = Number(w.raw.vocal_lift_st);
           return `${v >= 0 ? "+" : ""}${v.toFixed(1)}st`;
         },
+      },
+      {
+        key: "vocal_pace",
+        label: "Pace",
+        fullLabel: "Vocal Syllabic Pace (4–8 Hz envelope modulation share, linear 7% -> 17%)",
+        color: "#facc15",
+        yOffsetPx: 2.4,
+        formatRaw: (w) => (w && w.raw && w.raw.vocal_mod48_pct != null ? `${Number(w.raw.vocal_mod48_pct).toFixed(1)}%` : "inst"),
       },
     ];
 
@@ -2894,6 +2902,7 @@
         vocal_tone: true,
         vocal_pitch_floor: true,
         vocal_register_lift: true,
+        vocal_pace: true,
       },
       metricsHoverTime: null,
       trackTier: null,
@@ -4780,8 +4789,10 @@
               const pitchRaw = w.raw && w.raw.vocal_median_note ? `${w.raw.vocal_median_note} (${Number(w.raw.vocal_median_midi).toFixed(1)})` : "—";
               const liftVal = w.vocal_register_lift != null ? Math.round(Number(w.vocal_register_lift) * 100) : "—";
               const liftRaw = w.raw && w.raw.vocal_lift_st != null ? `${Number(w.raw.vocal_lift_st) >= 0 ? "+" : ""}${Number(w.raw.vocal_lift_st).toFixed(1)}st` : "—";
-              metricsMeta.textContent = `${rng} · B ${beatVal} · T ${toneVal} · P ${pitchVal} · L ${liftVal}`;
-              metricsMeta.title = `${rng} · Beat ${beatVal} (${beatRaw}) · Tone ${toneVal} (${toneRaw}) · Pitch ${pitchVal} (${pitchRaw}) · Lift ${liftVal} (${liftRaw})`;
+              const paceVal = w.vocal_pace != null ? Math.round(Number(w.vocal_pace) * 100) : "—";
+              const paceRaw = w.raw && w.raw.vocal_mod48_pct != null ? `${Number(w.raw.vocal_mod48_pct).toFixed(1)}%` : "—";
+              metricsMeta.textContent = `${rng} · B ${beatVal} · T ${toneVal} · P ${pitchVal} · L ${liftVal} · Pc ${paceVal}`;
+              metricsMeta.title = `${rng} · Beat ${beatVal} (${beatRaw}) · Tone ${toneVal} (${toneRaw}) · Pitch ${pitchVal} (${pitchRaw}) · Lift ${liftVal} (${liftRaw}) · Pace ${paceVal} (${paceRaw})`;
             } else {
               metricsMeta.textContent = `${rng} · B ${beatVal} · Inst`;
               metricsMeta.title = `${rng} · Beat ${beatVal} (${beatRaw}) · Instrumental`;
@@ -5826,7 +5837,7 @@
         }
       }
 
-      // Draw each of the 4 metric lines & section center dots
+      // Draw each of the 5 metric lines & section center dots
       SECTION_METRIC_SERIES.forEach((series) => {
         if (state.sectionMetricsVisible[series.key] === false) return;
 
