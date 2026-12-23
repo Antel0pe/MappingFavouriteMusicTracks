@@ -88,6 +88,27 @@
       border-radius: 999px;
     }
 
+    .sidebar-tier-legend {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .sidebar-tier-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .sidebar-tier-legend .mini-badge {
+      font-family: var(--mono);
+      font-size: 10px;
+      line-height: 13px;
+    }
+
     .search-input, .playlist-select, .lane-select {
       background: var(--bg);
       border: 1px solid var(--border);
@@ -177,6 +198,20 @@
     .mini-badge.tier-C { background: #34d399; color: #06281e; }
     .mini-badge.tier-D { background: #60a5fa; color: #08111f; }
     .mini-badge.tier-F { background: #64748b; color: #f8fafc; }
+
+    .mini-badge.pred-tier {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px dashed currentColor;
+      padding: 0 5px;
+      line-height: 15px;
+      letter-spacing: 0.01em;
+    }
+    .mini-badge.pred-tier-S { color: #ff758f; background: rgba(255, 77, 109, 0.12); }
+    .mini-badge.pred-tier-A { color: #fb923c; background: rgba(251, 146, 60, 0.12); }
+    .mini-badge.pred-tier-B { color: #facc15; background: rgba(250, 204, 21, 0.12); }
+    .mini-badge.pred-tier-C { color: #34d399; background: rgba(52, 211, 153, 0.12); }
+    .mini-badge.pred-tier-D { color: #60a5fa; background: rgba(96, 165, 250, 0.12); }
+    .mini-badge.pred-tier-F { color: #94a3b8; background: rgba(100, 116, 139, 0.16); }
 
     /* Main workspace */
     .main {
@@ -537,12 +572,60 @@
       flex-wrap: wrap;
     }
 
+    .tier-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
     .tier-control {
       display: flex;
       align-items: center;
       gap: 10px;
       flex-wrap: wrap;
     }
+
+    .predicted-tier-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px dashed var(--border);
+      background: rgba(255, 255, 255, 0.025);
+      user-select: none;
+      white-space: nowrap;
+    }
+
+    .predicted-tier-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    .predicted-tier-value {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text-muted);
+    }
+
+    .predicted-tier-box.tier-S { border-color: rgba(255, 117, 143, 0.65); background: rgba(255, 77, 109, 0.12); }
+    .predicted-tier-box.tier-S .predicted-tier-value { color: #ff758f; }
+    .predicted-tier-box.tier-A { border-color: rgba(251, 146, 60, 0.65); background: rgba(251, 146, 60, 0.12); }
+    .predicted-tier-box.tier-A .predicted-tier-value { color: #fb923c; }
+    .predicted-tier-box.tier-B { border-color: rgba(250, 204, 21, 0.65); background: rgba(250, 204, 21, 0.12); }
+    .predicted-tier-box.tier-B .predicted-tier-value { color: #facc15; }
+    .predicted-tier-box.tier-C { border-color: rgba(52, 211, 153, 0.65); background: rgba(52, 211, 153, 0.12); }
+    .predicted-tier-box.tier-C .predicted-tier-value { color: #34d399; }
+    .predicted-tier-box.tier-D { border-color: rgba(96, 165, 250, 0.65); background: rgba(96, 165, 250, 0.12); }
+    .predicted-tier-box.tier-D .predicted-tier-value { color: #60a5fa; }
+    .predicted-tier-box.tier-F { border-color: rgba(148, 163, 184, 0.65); background: rgba(100, 116, 139, 0.16); }
+    .predicted-tier-box.tier-F .predicted-tier-value { color: #94a3b8; }
 
     .tier-label {
       font-size: 12px;
@@ -2014,6 +2097,16 @@
         <select id="playlistFilter" class="playlist-select">
           <option value="">All playlists</option>
         </select>
+        <div class="sidebar-tier-legend" aria-label="Tier badge legend">
+          <span class="sidebar-tier-legend-item">
+            <span class="mini-badge tier-A">A</span>
+            <span>My tier</span>
+          </span>
+          <span class="sidebar-tier-legend-item">
+            <span class="mini-badge pred-tier pred-tier-A">P:A</span>
+            <span>Predicted</span>
+          </span>
+        </div>
       </div>
       <div class="track-list" id="trackList"></div>
     </aside>
@@ -2049,10 +2142,16 @@
       </header>
 
       <div class="tier-bar">
-        <div class="tier-control">
-          <span class="tier-label">Track Tier</span>
-          <div class="tier-pills" id="tierPills"></div>
-          <span class="tier-readout" id="tierReadout">Unrated</span>
+        <div class="tier-bar-left">
+          <div class="tier-control">
+            <span class="tier-label">Track Tier</span>
+            <div class="tier-pills" id="tierPills"></div>
+            <span class="tier-readout" id="tierReadout">Unrated</span>
+          </div>
+          <div class="predicted-tier-box" id="predictedTierBox" title="Predicted tier (read-only)">
+            <span class="predicted-tier-label">Predicted Tier:</span>
+            <span class="predicted-tier-value" id="predictedTierValue">—</span>
+          </div>
         </div>
         <input id="trackNoteInput" class="track-note-input" type="text" placeholder="Overall track note (optional)..." disabled />
       </div>
@@ -2906,6 +3005,8 @@
       },
       metricsHoverTime: null,
       trackTier: null,
+      predictedTier: null,
+      predictedNote: "",
       trackNote: "",
       activeSectionStart: null,
       segmentStopAt: null,
@@ -2935,6 +3036,8 @@
       saveStatus: document.getElementById("saveStatus"),
       tierPills: document.getElementById("tierPills"),
       tierReadout: document.getElementById("tierReadout"),
+      predictedTierBox: document.getElementById("predictedTierBox"),
+      predictedTierValue: document.getElementById("predictedTierValue"),
       trackNoteInput: document.getElementById("trackNoteInput"),
       prevTrackBtn: document.getElementById("prevTrackBtn"),
       nextTrackBtn: document.getElementById("nextTrackBtn"),
@@ -3268,7 +3371,10 @@
       `).join("");
 
       const tierBadge = state.trackTier
-        ? `<span class="mini-badge tier-${escapeHtml(state.trackTier)}">${escapeHtml(state.trackTier)}</span>`
+        ? `<span class="mini-badge tier-${escapeHtml(state.trackTier)}" title="My Tier: ${escapeHtml(state.trackTier)}">${escapeHtml(state.trackTier)}</span>`
+        : "";
+      const predBadge = state.predictedTier
+        ? `<span class="mini-badge pred-tier pred-tier-${escapeHtml(state.predictedTier)}" title="Predicted Tier: ${escapeHtml(state.predictedTier)}${state.predictedNote ? ` — ${escapeHtml(state.predictedNote)}` : ""}">P:${escapeHtml(state.predictedTier)}</span>`
         : "";
 
       el.scorecardPopover.innerHTML = `
@@ -3276,6 +3382,7 @@
           <div class="sc-title">
             <span>Scorecard</span>
             ${tierBadge}
+            ${predBadge}
             <span class="sc-pin-hint">${state.scorecardPinned ? "Pinned" : "Click to pin"}</span>
           </div>
           ${state.scorecardPinned ? `<button type="button" class="sc-close-btn" id="scCloseBtn" title="Close scorecard">×</button>` : ""}
@@ -3745,7 +3852,8 @@
             <span class="track-item-badges">
               ${track.bpm ? `<span class="mini-badge bpm" title="Neural BPM (${track.bpm})">${Math.round(track.bpm)}</span>` : ""}
               ${track.has_full_stems ? `<span class="mini-badge stems" title="6 stems (htdemucs_6s) & vocal pitch ready">✦6</span>` : (track.has_stems ? `<span class="mini-badge stems" title="Legacy 2 stems ready — upgrade to 6 stems">✦</span>` : "")}
-              ${track.tier ? `<span class="mini-badge tier-${escapeHtml(track.tier)}" title="${escapeHtml(track.tier)} Tier: ${escapeHtml(TIER_INFO[track.tier]?.full || "")}">${escapeHtml(track.tier)}</span>` : ""}
+              ${track.predicted_tier ? `<span class="mini-badge pred-tier pred-tier-${escapeHtml(track.predicted_tier)}" title="Predicted Tier: ${escapeHtml(track.predicted_tier)}${track.predicted_note ? ` — ${escapeHtml(track.predicted_note)}` : ""}">P:${escapeHtml(track.predicted_tier)}</span>` : ""}
+              ${track.tier ? `<span class="mini-badge tier-${escapeHtml(track.tier)}" title="My Tier: ${escapeHtml(track.tier)} — ${escapeHtml(TIER_INFO[track.tier]?.full || "")}">${escapeHtml(track.tier)}</span>` : ""}
               ${track.section_count ? `<span class="mini-badge s" title="Sections">${track.section_count}S</span>` : ""}
               ${track.moment_count ? `<span class="mini-badge m" title="Moments">${track.moment_count}M</span>` : ""}
             </span>
@@ -3774,6 +3882,19 @@
       });
       el.tierReadout.className = current ? `tier-readout tier-${current}` : "tier-readout";
       el.tierReadout.textContent = current ? `${current} · ${TIER_INFO[current].short}` : "Unrated";
+
+      const pred = state.predictedTier;
+      el.predictedTierBox.className = pred ? `predicted-tier-box tier-${pred}` : "predicted-tier-box";
+      el.predictedTierValue.textContent = pred || "—";
+      if (pred) {
+        const predDesc = TIER_INFO[pred]?.full ? ` (${TIER_INFO[pred].full})` : "";
+        el.predictedTierBox.title = state.predictedNote
+          ? `Predicted Tier: ${pred}${predDesc}\n${state.predictedNote}`
+          : `Predicted Tier: ${pred}${predDesc}`;
+      } else {
+        el.predictedTierBox.title = "No predicted tier set for this track";
+      }
+
       el.trackNoteInput.disabled = !enabled;
       el.trackNoteInput.value = state.trackNote || "";
     }
@@ -4264,7 +4385,14 @@
         if (Number.isFinite(key)) state.sectionRatingsMap.set(key, rating);
       }
       state.trackTier = annData.tier || null;
+      state.predictedTier = annData.predicted_tier || null;
+      state.predictedNote = annData.predicted_note || "";
       state.trackNote = annData.track_note || "";
+      const loadedTrack = state.tracks.find((x) => x.id === trackId);
+      if (loadedTrack) {
+        loadedTrack.predicted_tier = state.predictedTier;
+        loadedTrack.predicted_note = state.predictedNote;
+      }
       setSaveStatus("", "");
 
       const audioUrl = `/api/audio/${encodeURIComponent(trackId)}?source=full`;

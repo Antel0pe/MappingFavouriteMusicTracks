@@ -12,6 +12,12 @@ from mapping_favourite_music_tracks.ingest import (
     match_playlists,
     print_status,
 )
+from mapping_favourite_music_tracks.predictions import (
+    get_track_prediction,
+    load_track_predictions,
+    set_track_prediction,
+    set_track_predictions,
+)
 from mapping_favourite_music_tracks.viewer import (
     load_annotations,
     load_track_scores,
@@ -22,14 +28,18 @@ __all__ = [
     "download_tracks",
     "ensure_section_metrics",
     "extract_beats_for_track",
+    "get_track_prediction",
     "load_annotations",
     "load_exportify_csvs",
     "load_track_features",
+    "load_track_predictions",
     "load_track_scores",
     "load_track_tiers",
     "match_playlists",
     "print_status",
     "separate_and_analyze_track",
+    "set_track_prediction",
+    "set_track_predictions",
 ]
 
 

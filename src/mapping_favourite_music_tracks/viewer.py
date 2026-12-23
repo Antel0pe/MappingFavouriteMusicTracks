@@ -41,6 +41,13 @@ from mapping_favourite_music_tracks.ingest import (
     DEFAULT_DATA_DIR,
     DEFAULT_MANIFEST_PATH,
 )
+from mapping_favourite_music_tracks.predictions import (
+    DEFAULT_PREDICTIONS_PATH,
+    get_track_prediction,
+    load_predictions_raw,
+    set_track_prediction,
+    set_track_predictions,
+)
 from mapping_favourite_music_tracks.wave_lab import (
     DEFAULT_NUM_POINTS,
     inspect_section,
@@ -155,15 +162,21 @@ def load_annotations(annotations_path: Path = DEFAULT_ANNOTATIONS_PATH) -> pd.Da
     return pd.DataFrame(rows, columns=cols)
 
 
-def load_track_tiers(annotations_path: Path = DEFAULT_ANNOTATIONS_PATH) -> pd.DataFrame:
-    """Load per-track S/A/B/C/D/F tiers and annotation counts as a pandas DataFrame."""
+def load_track_tiers(
+    annotations_path: Path = DEFAULT_ANNOTATIONS_PATH,
+    predictions_path: Path = DEFAULT_PREDICTIONS_PATH,
+) -> pd.DataFrame:
+    """Load per-track S/A/B/C/D/F tiers, predicted tiers, and annotation counts as a pandas DataFrame."""
     raw = load_annotations_raw(annotations_path)
+    pred_tracks = load_predictions_raw(predictions_path).get("tracks") or {}
     rows: list[dict[str, object]] = []
     for track_id, entry in (raw.get("tracks") or {}).items():
         if not isinstance(entry, dict):
             continue
         items = entry.get("items") or []
         tier = entry.get("tier")
+        pred_entry = pred_tracks.get(track_id) if isinstance(pred_tracks, dict) else None
+        predicted_tier = pred_entry.get("predicted_tier") if isinstance(pred_entry, dict) else None
         rows.append(
             {
                 "track_id": track_id,
@@ -172,6 +185,8 @@ def load_track_tiers(annotations_path: Path = DEFAULT_ANNOTATIONS_PATH) -> pd.Da
                 "playlists": entry.get("playlists", ""),
                 "tier": tier,
                 "tier_rank": TIER_RANK.get(tier) if tier else None,
+                "predicted_tier": predicted_tier,
+                "predicted_tier_rank": TIER_RANK.get(str(predicted_tier)) if predicted_tier else None,
                 "track_note": entry.get("track_note", ""),
                 "moment_count": sum(1 for i in items if isinstance(i, dict) and i.get("type") == "moment"),
                 "section_count": sum(1 for i in items if isinstance(i, dict) and i.get("type") == "section"),
@@ -184,6 +199,8 @@ def load_track_tiers(annotations_path: Path = DEFAULT_ANNOTATIONS_PATH) -> pd.Da
         "playlists",
         "tier",
         "tier_rank",
+        "predicted_tier",
+        "predicted_tier_rank",
         "track_note",
         "moment_count",
         "section_count",
@@ -245,9 +262,11 @@ def discover_tracks(
     annotations_path: Path = DEFAULT_ANNOTATIONS_PATH,
     stems_dir: Path = DEFAULT_STEMS_DIR,
     features_dir: Path = DEFAULT_FEATURES_DIR,
+    predictions_path: Path = DEFAULT_PREDICTIONS_PATH,
 ) -> tuple[list[dict[str, object]], dict[str, Path]]:
     """Return track metadata list (for UI) and mapping from track_id -> local audio Path."""
     annotations = load_annotations_raw(annotations_path).get("tracks", {})
+    predictions = load_predictions_raw(predictions_path).get("tracks", {})
     tracks: list[dict[str, object]] = []
     audio_map: dict[str, Path] = {}
     seen_ids: set[str] = set()
@@ -289,6 +308,8 @@ def discover_tracks(
             seen_ids.add(track_id)
             audio_map[track_id] = audio_file.resolve()
             ann_entry = annotations.get(track_id) or {}
+            pred_entry = predictions.get(track_id) if isinstance(predictions, dict) else None
+            pred_entry = pred_entry if isinstance(pred_entry, dict) else {}
             items = ann_entry.get("items") or []
             tracks.append(
                 {
@@ -302,6 +323,9 @@ def discover_tracks(
                     "yt_video_id": str(row.get("yt_video_id", "")).strip(),
                     "audio_filename": audio_file.name,
                     "tier": ann_entry.get("tier"),
+                    "predicted_tier": pred_entry.get("predicted_tier"),
+                    "predicted_note": pred_entry.get("note", ""),
+                    "predicted_source": pred_entry.get("source", ""),
                     "has_stems": has_extracted_stems(track_id, stems_dir, features_dir),
                     "has_full_stems": has_full_stems(track_id, stems_dir, features_dir),
                     "available_stems": get_available_stems(track_id, stems_dir),
@@ -323,6 +347,8 @@ def discover_tracks(
             seen_ids.add(track_id)
             audio_map[track_id] = audio_file.resolve()
             ann_entry = annotations.get(track_id) or {}
+            pred_entry = predictions.get(track_id) if isinstance(predictions, dict) else None
+            pred_entry = pred_entry if isinstance(pred_entry, dict) else {}
             items = ann_entry.get("items") or []
             tracks.append(
                 {
@@ -336,6 +362,9 @@ def discover_tracks(
                     "yt_video_id": "",
                     "audio_filename": audio_file.name,
                     "tier": ann_entry.get("tier"),
+                    "predicted_tier": pred_entry.get("predicted_tier"),
+                    "predicted_note": pred_entry.get("note", ""),
+                    "predicted_source": pred_entry.get("source", ""),
                     "has_stems": has_extracted_stems(track_id, stems_dir, features_dir),
                     "has_full_stems": has_full_stems(track_id, stems_dir, features_dir),
                     "available_stems": get_available_stems(track_id, stems_dir),
@@ -445,12 +474,14 @@ class ViewerApp:
         annotations_path: Path = DEFAULT_ANNOTATIONS_PATH,
         stems_dir: Path = DEFAULT_STEMS_DIR,
         features_dir: Path = DEFAULT_FEATURES_DIR,
+        predictions_path: Path = DEFAULT_PREDICTIONS_PATH,
     ) -> None:
         self.manifest_path = manifest_path
         self.audio_dir = audio_dir
         self.annotations_path = annotations_path
         self.stems_dir = stems_dir
         self.features_dir = features_dir
+        self.predictions_path = predictions_path
         self.lock = threading.Lock()
         self.extraction_jobs: dict[str, dict[str, str]] = {}
         self.beat_jobs: dict[str, dict[str, str]] = {}
@@ -463,6 +494,7 @@ class ViewerApp:
                 self.annotations_path,
                 self.stems_dir,
                 self.features_dir,
+                self.predictions_path,
             )
 
     def get_audio_path(self, track_id: str, source: str = "full") -> Path | None:
@@ -675,13 +707,83 @@ class ViewerApp:
         with self.lock:
             raw = load_annotations_raw(self.annotations_path)
             entry = raw.get("tracks", {}).get(track_id) or {}
+            pred = get_track_prediction(track_id, self.predictions_path)
             return {
                 "track_id": track_id,
                 "tier": entry.get("tier"),
+                "predicted_tier": pred.get("predicted_tier"),
+                "predicted_note": pred.get("note", ""),
+                "predicted_source": pred.get("source", ""),
                 "track_note": entry.get("track_note", ""),
                 "items": entry.get("items", []),
                 "section_ratings": entry.get("section_ratings", []),
             }
+
+    def get_all_predictions(self) -> dict[str, object]:
+        with self.lock:
+            return load_predictions_raw(self.predictions_path)
+
+    def get_track_prediction(self, track_id: str) -> dict[str, object]:
+        with self.lock:
+            return get_track_prediction(track_id, self.predictions_path)
+
+    def save_track_prediction(self, track_id: str, payload: dict) -> dict[str, object]:
+        with self.lock:
+            tracks, _ = discover_tracks(
+                self.manifest_path,
+                self.audio_dir,
+                self.annotations_path,
+                self.stems_dir,
+                self.features_dir,
+                self.predictions_path,
+            )
+            meta = next((t for t in tracks if t["id"] == track_id), {})
+            raw_tier = payload.get("predicted_tier") if "predicted_tier" in payload else payload.get("tier")
+            note = payload.get("note") if "note" in payload else None
+            source = payload.get("source") if "source" in payload else None
+            return set_track_prediction(
+                track_id,
+                raw_tier,
+                note=None if note is None else str(note),
+                source=None if source is None else str(source),
+                track_name=str(meta.get("track_name", "")) or None,
+                artist_names=str(meta.get("artist_names", "")) or None,
+                predictions_path=self.predictions_path,
+            )
+
+    def save_track_predictions_bulk(self, payload: dict) -> dict[str, object]:
+        with self.lock:
+            tracks, _ = discover_tracks(
+                self.manifest_path,
+                self.audio_dir,
+                self.annotations_path,
+                self.stems_dir,
+                self.features_dir,
+                self.predictions_path,
+            )
+            meta_index = {
+                str(t["id"]): {
+                    "track_name": str(t.get("track_name", "")),
+                    "artist_names": str(t.get("artist_names", "")),
+                }
+                for t in tracks
+            }
+            if isinstance(payload.get("tracks"), dict):
+                mapping = payload["tracks"]
+            elif isinstance(payload.get("predictions"), dict):
+                mapping = payload["predictions"]
+            else:
+                raise ValueError("Payload must include a `tracks` or `predictions` dict")
+            replace = bool(payload.get("replace", False))
+            source = payload.get("source")
+            updated = set_track_predictions(
+                mapping,
+                source=None if source is None else str(source),
+                replace=replace,
+                predictions_path=self.predictions_path,
+                manifest_meta=meta_index,
+            )
+            return {"version": 1, "tracks": updated}
 
     def save_track_annotations(self, track_id: str, payload: dict) -> dict:
         with self.lock:
@@ -867,8 +969,21 @@ def make_handler(app: ViewerApp) -> type[BaseHTTPRequestHandler]:
                         "manifest_path": str(app.manifest_path),
                         "audio_dir": str(app.audio_dir),
                         "annotations_path": str(app.annotations_path),
+                        "predictions_path": str(app.predictions_path),
                     }
                 )
+                return
+
+            if path == "/api/predictions":
+                self._send_json(app.get_all_predictions())
+                return
+
+            if path.startswith("/api/predictions/"):
+                track_id = unquote(path.removeprefix("/api/predictions/"))
+                if not _SAFE_ID_RE.fullmatch(track_id):
+                    self._send_json({"error": "Invalid track id"}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json(app.get_track_prediction(track_id))
                 return
 
             if path.startswith("/api/annotations/"):
@@ -1039,6 +1154,34 @@ def make_handler(app: ViewerApp) -> type[BaseHTTPRequestHandler]:
             parsed = urlparse(self.path)
             path = parsed.path
 
+            if path == "/api/predictions":
+                length = int(self.headers.get("Content-Length", "0"))
+                body = self.rfile.read(length) if length > 0 else b"{}"
+                try:
+                    payload = json.loads(body.decode("utf-8"))
+                    saved = app.save_track_predictions_bulk(payload)
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json(saved)
+                return
+
+            if path.startswith("/api/predictions/"):
+                track_id = unquote(path.removeprefix("/api/predictions/"))
+                if not _SAFE_ID_RE.fullmatch(track_id):
+                    self._send_json({"error": "Invalid track id"}, HTTPStatus.BAD_REQUEST)
+                    return
+                length = int(self.headers.get("Content-Length", "0"))
+                body = self.rfile.read(length) if length > 0 else b"{}"
+                try:
+                    payload = json.loads(body.decode("utf-8"))
+                    saved = app.save_track_prediction(track_id, payload)
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send_json(saved)
+                return
+
             if path.startswith("/api/annotations/"):
                 track_id = unquote(path.removeprefix("/api/annotations/"))
                 if not _SAFE_ID_RE.fullmatch(track_id):
@@ -1057,6 +1200,21 @@ def make_handler(app: ViewerApp) -> type[BaseHTTPRequestHandler]:
 
             self._send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
 
+        def do_DELETE(self) -> None:
+            parsed = urlparse(self.path)
+            path = parsed.path
+
+            if path.startswith("/api/predictions/"):
+                track_id = unquote(path.removeprefix("/api/predictions/"))
+                if not _SAFE_ID_RE.fullmatch(track_id):
+                    self._send_json({"error": "Invalid track id"}, HTTPStatus.BAD_REQUEST)
+                    return
+                saved = app.save_track_prediction(track_id, {"predicted_tier": None})
+                self._send_json(saved)
+                return
+
+            self._send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
+
     return ViewerRequestHandler
 
 
@@ -1068,6 +1226,7 @@ def create_server(
     annotations_path: Path = DEFAULT_ANNOTATIONS_PATH,
     stems_dir: Path = DEFAULT_STEMS_DIR,
     features_dir: Path = DEFAULT_FEATURES_DIR,
+    predictions_path: Path = DEFAULT_PREDICTIONS_PATH,
 ) -> ThreadingHTTPServer:
     app = ViewerApp(
         manifest_path=manifest_path,
@@ -1075,6 +1234,7 @@ def create_server(
         annotations_path=annotations_path,
         stems_dir=stems_dir,
         features_dir=features_dir,
+        predictions_path=predictions_path,
     )
     return ThreadingHTTPServer((host, port), make_handler(app))
 
@@ -1089,6 +1249,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST_PATH, help="Path to manifest.csv.")
     parser.add_argument("--audio-dir", type=Path, default=DEFAULT_AUDIO_DIR, help="Path to local audio directory.")
     parser.add_argument("--annotations", type=Path, default=DEFAULT_ANNOTATIONS_PATH, help="Path to annotations.json.")
+    parser.add_argument("--predictions", type=Path, default=DEFAULT_PREDICTIONS_PATH, help="Path to predictions.json.")
     parser.add_argument("--stems-dir", type=Path, default=DEFAULT_STEMS_DIR, help="Path to separated audio stems directory.")
     parser.add_argument("--features-dir", type=Path, default=DEFAULT_FEATURES_DIR, help="Path to extracted feature JSON directory.")
     parser.add_argument("--no-open", action="store_true", help="Do not automatically open the browser.")
@@ -1102,12 +1263,14 @@ def main(argv: list[str] | None = None) -> None:
         annotations_path=args.annotations,
         stems_dir=args.stems_dir,
         features_dir=args.features_dir,
+        predictions_path=args.predictions,
     )
     url = f"http://{args.host}:{server.server_port}"
     print(f"Track Annotator running at {url}")
     print(f"  Audio dir  : {args.audio_dir.resolve()}")
     print(f"  Manifest   : {args.manifest.resolve()}")
     print(f"  Annotations: {args.annotations.resolve()}")
+    print(f"  Predictions: {args.predictions.resolve()}")
     print("Press Ctrl+C to stop.")
 
     if not args.no_open:

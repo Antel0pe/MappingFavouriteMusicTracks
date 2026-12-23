@@ -25,6 +25,7 @@ dependencies = [
 mapping-favourite-music-tracks = "mapping_favourite_music_tracks:main"
 ingest-tracks = "mapping_favourite_music_tracks.ingest:main"
 annotate-tracks = "mapping_favourite_music_tracks.viewer:main"
+predict-tiers = "mapping_favourite_music_tracks.predictions:main"
 extract-stems = "mapping_favourite_music_tracks.audio_analysis:main"
 extract-beats = "mapping_favourite_music_tracks.audio_analysis:main_beats"
 
