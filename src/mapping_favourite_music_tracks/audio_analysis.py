@@ -1024,11 +1024,47 @@ def ensure_felt_beats(
     return payload
 
 
-SECTION_METRICS_METHOD = "section_core_5metrics_v3"
+SECTION_METRICS_METHOD = "section_core_6metrics_v4"
 SECTION_METRICS_WINDOW_S = 10.0
 SECTION_METRICS_FIRST_CENTER_S = 5.0
 FELT_BEATS_DRUM_METHOD = "drum_sharp_attack_16th_v3"
+WHISPER_CLARITY_MODEL = "tiny.en"
+_WHISPER_MODEL_CACHE: dict[str, object] = {}
 _NOTE_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+
+
+def _get_whisper_model(model_name: str = WHISPER_CLARITY_MODEL):
+    model = _WHISPER_MODEL_CACHE.get(model_name)
+    if model is None:
+        from faster_whisper import WhisperModel
+
+        model = WhisperModel(model_name, device="cpu", compute_type="int8")
+        _WHISPER_MODEL_CACHE[model_name] = model
+    return model
+
+
+def _extract_whisper_words(mix_mono: np.ndarray, sample_rate: int = 22050) -> list[tuple[float, float, float]]:
+    """Run full-mix Whisper tiny.en and return [(start_s, end_s, word_prob), ...]."""
+    if mix_mono.size < sample_rate:
+        return []
+    g = math.gcd(16000, sample_rate)
+    audio_16k = resample_poly(mix_mono.astype(np.float32, copy=False), 16000 // g, sample_rate // g).astype(
+        np.float32, copy=False
+    )
+    model = _get_whisper_model()
+    segs, _ = model.transcribe(
+        audio_16k,
+        language="en",
+        word_timestamps=True,
+        vad_filter=False,
+        condition_on_previous_text=False,
+    )
+    words: list[tuple[float, float, float]] = []
+    for seg in segs:
+        if seg.words:
+            for w in seg.words:
+                words.append((float(w.start), float(w.end), float(w.probability)))
+    return words
 
 
 def _midi_to_note_name(midi: float) -> str:
@@ -1112,8 +1148,9 @@ def _extract_section_metrics(
     sample_rate: int = 22050,
     window_s: float = SECTION_METRICS_WINDOW_S,
     first_center_s: float = SECTION_METRICS_FIRST_CENTER_S,
+    whisper_words: list[tuple[float, float, float]] | None = None,
 ) -> tuple[dict[str, object], list[float] | None]:
-    """Compute the 5 core human-perceptible section metrics (10s windows aligned with viewer grid)
+    """Compute the 6 core human-perceptible section metrics (10s windows aligned with viewer grid)
     and upgraded sharp-attack per-beat felt_strength on the isolated drums stem.
     """
     sr = sample_rate
@@ -1141,6 +1178,13 @@ def _extract_section_metrics(
     mix_mono = drums_mono + non_drums_mono
     dur = float(features.get("duration_s") or (n / sr))
     audio_dur = n / float(sr)
+
+    # --- Metric 6: Lyric Intelligibility / Vocal Clarity (full-mix Whisper tiny.en) ---
+    if whisper_words is None:
+        try:
+            whisper_words = _extract_whisper_words(mix_mono, sample_rate=sr)
+        except Exception:
+            whisper_words = []
 
     # Normalize overall active mix loudness and apply identical gain scale to all stems
     gain = _normalize_active_mix_gain(mix_mono, sr=sr)
@@ -1384,6 +1428,14 @@ def _extract_section_metrics(
                 mod48_share = 0.0
             pace_score = float(np.clip((mod48_share - 0.07) / (0.17 - 0.07), 0.0, 1.0))
 
+            # Metric 6: Vocal Clarity (full-mix Whisper tiny.en word prob * rate gate, 0.50 -> 0.70)
+            win_dur = max(1.0, we - ws)
+            sw_words = [w for w in whisper_words if ws <= w[0] < we]
+            clarity_prob = float(np.mean([w[2] for w in sw_words])) if sw_words else 0.0
+            clarity_wps = len(sw_words) / win_dur
+            clarity_raw = clarity_prob * min(1.0, clarity_wps / 1.5)
+            clarity_score = float(np.clip((clarity_raw - 0.50) / (0.70 - 0.50), 0.0, 1.0))
+
             windows_out.append(
                 {
                     "index": idx,
@@ -1397,6 +1449,7 @@ def _extract_section_metrics(
                     "vocal_pitch_floor": round(pitch_floor_score, 3),
                     "vocal_register_lift": round(register_lift_score, 3),
                     "vocal_pace": round(pace_score, 3),
+                    "vocal_clarity": round(clarity_score, 3),
                     "raw": {
                         "beat_hits_per_s": round(hits_per_s, 2),
                         "beat_continuity": round(continuity, 3),
@@ -1406,6 +1459,9 @@ def _extract_section_metrics(
                         "vocal_median_note": _midi_to_note_name(med_midi),
                         "vocal_lift_st": round(lift_st, 2),
                         "vocal_mod48_pct": round(mod48_share * 100.0, 1),
+                        "vocal_clarity_raw": round(clarity_raw, 3),
+                        "vocal_clarity_prob": round(clarity_prob, 3),
+                        "vocal_clarity_wps": round(clarity_wps, 2),
                     },
                 }
             )
@@ -1423,6 +1479,7 @@ def _extract_section_metrics(
                     "vocal_pitch_floor": None,
                     "vocal_register_lift": None,
                     "vocal_pace": None,
+                    "vocal_clarity": None,
                     "raw": {
                         "beat_hits_per_s": round(hits_per_s, 2),
                         "beat_continuity": round(continuity, 3),
@@ -1432,6 +1489,9 @@ def _extract_section_metrics(
                         "vocal_median_note": None,
                         "vocal_lift_st": None,
                         "vocal_mod48_pct": None,
+                        "vocal_clarity_raw": None,
+                        "vocal_clarity_prob": None,
+                        "vocal_clarity_wps": None,
                     },
                 }
             )
@@ -1884,7 +1944,7 @@ def separate_and_analyze_track(
     payload["alt_tab"] = _extract_alt_tab_predictions(mix_22k, voc_22k, inst_22k, payload, sample_rate=22050)
 
     if "drums" in stem_arrays:
-        report("Computing 5 core section metrics...")
+        report("Computing 6 core section metrics...")
         drums_22k = resample_poly(np.mean(stem_arrays["drums"], axis=0), 22050 // g, DEMUCS_SR // g).astype(
             np.float32, copy=False
         )

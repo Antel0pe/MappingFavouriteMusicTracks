@@ -10,6 +10,7 @@ requires-python = ">=3.13"
 dependencies = [
     "beat-this>=1.1.0",
     "demucs>=4.0.1",
+    "faster-whisper>=1.1.0",
     "pandas>=3.1.2",
     "rapidfuzz>=3.14.7",
     "scipy>=1.18.1",

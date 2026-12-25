@@ -2896,6 +2896,14 @@
         yOffsetPx: 2.4,
         formatRaw: (w) => (w && w.raw && w.raw.vocal_mod48_pct != null ? `${Number(w.raw.vocal_mod48_pct).toFixed(1)}%` : "inst"),
       },
+      {
+        key: "vocal_clarity",
+        label: "Clarity",
+        fullLabel: "Lyric Intelligibility (Whisper tiny.en full-mix clarity, 0.50 -> 0.70)",
+        color: "#f43f5e",
+        yOffsetPx: 3.6,
+        formatRaw: (w) => (w && w.raw && w.raw.vocal_clarity_raw != null ? `${Number(w.raw.vocal_clarity_raw).toFixed(2)} (${Number(w.raw.vocal_clarity_wps || 0).toFixed(1)}w/s)` : "inst"),
+      },
     ];
 
     const DEFAULT_LANES = ["full:loudness", "annotations:marks", "annotations:rating", "full:section_metrics"];
@@ -3002,6 +3010,7 @@
         vocal_pitch_floor: true,
         vocal_register_lift: true,
         vocal_pace: true,
+        vocal_clarity: true,
       },
       metricsHoverTime: null,
       trackTier: null,
@@ -4919,8 +4928,10 @@
               const liftRaw = w.raw && w.raw.vocal_lift_st != null ? `${Number(w.raw.vocal_lift_st) >= 0 ? "+" : ""}${Number(w.raw.vocal_lift_st).toFixed(1)}st` : "—";
               const paceVal = w.vocal_pace != null ? Math.round(Number(w.vocal_pace) * 100) : "—";
               const paceRaw = w.raw && w.raw.vocal_mod48_pct != null ? `${Number(w.raw.vocal_mod48_pct).toFixed(1)}%` : "—";
-              metricsMeta.textContent = `${rng} · B ${beatVal} · T ${toneVal} · P ${pitchVal} · L ${liftVal} · Pc ${paceVal}`;
-              metricsMeta.title = `${rng} · Beat ${beatVal} (${beatRaw}) · Tone ${toneVal} (${toneRaw}) · Pitch ${pitchVal} (${pitchRaw}) · Lift ${liftVal} (${liftRaw}) · Pace ${paceVal} (${paceRaw})`;
+              const clarVal = w.vocal_clarity != null ? Math.round(Number(w.vocal_clarity) * 100) : "—";
+              const clarRaw = w.raw && w.raw.vocal_clarity_raw != null ? `${Number(w.raw.vocal_clarity_raw).toFixed(2)} (${Number(w.raw.vocal_clarity_wps || 0).toFixed(1)}w/s)` : "—";
+              metricsMeta.textContent = `${rng} · B ${beatVal} · T ${toneVal} · P ${pitchVal} · L ${liftVal} · Pc ${paceVal} · Cl ${clarVal}`;
+              metricsMeta.title = `${rng} · Beat ${beatVal} (${beatRaw}) · Tone ${toneVal} (${toneRaw}) · Pitch ${pitchVal} (${pitchRaw}) · Lift ${liftVal} (${liftRaw}) · Pace ${paceVal} (${paceRaw}) · Clarity ${clarVal} (${clarRaw})`;
             } else {
               metricsMeta.textContent = `${rng} · B ${beatVal} · Inst`;
               metricsMeta.title = `${rng} · Beat ${beatVal} (${beatRaw}) · Instrumental`;
