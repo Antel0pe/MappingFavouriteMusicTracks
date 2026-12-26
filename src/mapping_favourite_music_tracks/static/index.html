@@ -1224,6 +1224,7 @@
     .lane-body.kind-annotations { height: 54px; }
     .lane-body.kind-rating { height: 86px; }
     .lane-body.kind-section_metrics { height: 118px; }
+    .lane-body.kind-structure { height: 48px; }
 
     .lane-canvas {
       display: block;
@@ -2715,6 +2716,28 @@
         requiresBeats: true,
         dotColor: "#38bdf8",
       },
+      "full:structure_allin1": {
+        id: "full:structure_allin1",
+        source: "full",
+        view: "structure_allin1",
+        viewLabel: "Structure · 1. All-In-One",
+        title: "Structure · 1. All-In-One (Pretrained)",
+        kind: "structure",
+        structureKey: "allin1",
+        requiresStems: false,
+        dotColor: "#a78bfa",
+      },
+      "full:structure_hybrid": {
+        id: "full:structure_hybrid",
+        source: "full",
+        view: "structure_hybrid",
+        viewLabel: "Structure · 2. Audio + Lyrics Hybrid",
+        title: "Structure · 2. Audio + Lyrics Hybrid",
+        kind: "structure",
+        structureKey: "hybrid",
+        requiresStems: false,
+        dotColor: "#2dd4bf",
+      },
       "vocals:loudness": {
         id: "vocals:loudness",
         source: "vocals",
@@ -2906,8 +2929,15 @@
       },
     ];
 
-    const DEFAULT_LANES = ["full:loudness", "annotations:marks", "annotations:rating", "full:section_metrics"];
-    const STORAGE_KEY_LANES = "mfmt_lanes_v6";
+    const DEFAULT_LANES = [
+      "full:loudness",
+      "full:structure_allin1",
+      "full:structure_hybrid",
+      "annotations:marks",
+      "annotations:rating",
+      "full:section_metrics",
+    ];
+    const STORAGE_KEY_LANES = "mfmt_lanes_v7";
     const STORAGE_KEY_PITCH_FLOOR = "mfmt_pitch_floor_hz_v1";
     const STORAGE_KEY_INST_PITCH_FLOOR = "mfmt_inst_pitch_floor_hz_v1";
     const STORAGE_KEY_VOCAL_ENERGY_FLOOR = "mfmt_vocal_energy_floor_db_v1";
@@ -4687,7 +4717,7 @@
         body.className = `lane-body kind-${def.kind}`;
         body.dataset.laneId = laneId;
 
-        if (def.kind === "waveform" || def.kind === "pitch" || def.kind === "beats" || def.kind === "alt_tab" || def.kind === "rating" || def.kind === "section_metrics") {
+        if (def.kind === "waveform" || def.kind === "pitch" || def.kind === "beats" || def.kind === "alt_tab" || def.kind === "rating" || def.kind === "section_metrics" || def.kind === "structure") {
           const canvas = document.createElement("canvas");
           canvas.className = "lane-canvas";
           canvas.dataset.canvasFor = laneId;
@@ -4945,6 +4975,26 @@
           metricsMeta.title = "";
         }
       }
+
+      ["full:structure_allin1", "full:structure_hybrid"].forEach((laneId) => {
+        const metaEl = el.lanesContainer.querySelector(`[data-meta-for="${laneId}"]`);
+        if (!metaEl) return;
+        const def = LANE_CATALOG[laneId];
+        const segs = getStructureSegments(def.structureKey);
+        if (segs.length === 0) {
+          metaEl.textContent = "Not analyzed yet";
+          metaEl.title = "";
+          return;
+        }
+        const curTime = el.audio.currentTime || 0;
+        const active = findStructureSegmentAtTime(def.structureKey, curTime);
+        const chorusCount = segs.filter((s) => s.label === "chorus").length;
+        const nowStr = active ? `Now: ${formatStructureLabel(active.label)} · ` : "";
+        metaEl.textContent = `${nowStr}${chorusCount} chorus${chorusCount === 1 ? "" : "es"} · ${segs.length} sections`;
+        metaEl.title = segs
+          .map((s) => `${formatStructureLabel(s.label)} ${fmtTime(s.start, false)}–${fmtTime(s.end, false)}`)
+          .join(" | ");
+      });
     }
 
     function toggleBeatClick() {
@@ -4975,8 +5025,153 @@
           drawRatingCanvas(canvas);
         } else if (def.kind === "section_metrics") {
           drawSectionMetricsCanvas(canvas);
+        } else if (def.kind === "structure") {
+          drawStructureCanvas(canvas, def);
         }
       });
+    }
+
+    /* ---------- Song Structure Lanes (All-In-One vs Audio+Lyrics Hybrid) ---------- */
+
+    const STRUCTURE_LABEL_STYLES = {
+      chorus:        { label: "Chorus",   short: "Ch",    fill: "rgba(244, 63, 94, 0.28)",  activeFill: "rgba(244, 63, 94, 0.46)",  border: "#fb7185", text: "#ffe4e6" },
+      "pre-chorus":  { label: "Pre-Ch",   short: "Pre",   fill: "rgba(245, 158, 11, 0.24)", activeFill: "rgba(245, 158, 11, 0.40)", border: "#fbbf24", text: "#fef3c7" },
+      "post-chorus": { label: "Post-Ch",  short: "Post",  fill: "rgba(251, 146, 60, 0.24)", activeFill: "rgba(251, 146, 60, 0.40)", border: "#fb923c", text: "#ffedd5" },
+      verse:         { label: "Verse",    short: "Vrs",   fill: "rgba(56, 189, 248, 0.20)", activeFill: "rgba(56, 189, 248, 0.36)", border: "#38bdf8", text: "#e0f2fe" },
+      bridge:        { label: "Bridge",   short: "Brg",   fill: "rgba(167, 139, 250, 0.24)",activeFill: "rgba(167, 139, 250, 0.40)",border: "#a78bfa", text: "#ede9fe" },
+      intro:         { label: "Intro",    short: "Int",   fill: "rgba(148, 163, 184, 0.18)",activeFill: "rgba(148, 163, 184, 0.32)",border: "#94a3b8", text: "#e2e8f0" },
+      outro:         { label: "Outro",    short: "Out",   fill: "rgba(148, 163, 184, 0.18)",activeFill: "rgba(148, 163, 184, 0.32)",border: "#94a3b8", text: "#e2e8f0" },
+      inst:          { label: "Inst",     short: "Ins",   fill: "rgba(52, 211, 153, 0.20)", activeFill: "rgba(52, 211, 153, 0.36)", border: "#34d399", text: "#d1fae5" },
+      break:         { label: "Break",    short: "Brk",   fill: "rgba(52, 211, 153, 0.16)", activeFill: "rgba(52, 211, 153, 0.30)", border: "#6ee7b7", text: "#d1fae5" },
+      solo:          { label: "Solo",     short: "Sol",   fill: "rgba(52, 211, 153, 0.22)", activeFill: "rgba(52, 211, 153, 0.38)", border: "#34d399", text: "#d1fae5" },
+    };
+
+    function getStructureStyle(label) {
+      const key = String(label || "verse").toLowerCase();
+      return STRUCTURE_LABEL_STYLES[key] || STRUCTURE_LABEL_STYLES.verse;
+    }
+
+    function formatStructureLabel(label) {
+      return getStructureStyle(label).label;
+    }
+
+    function getStructureSegments(structureKey) {
+      const st = state.features && state.features.structure;
+      const entry = st && st[structureKey];
+      return entry && Array.isArray(entry.segments) ? entry.segments : [];
+    }
+
+    function findStructureSegmentAtTime(structureKey, sec) {
+      const segs = getStructureSegments(structureKey);
+      for (let i = 0; i < segs.length; i++) {
+        const s = segs[i];
+        if (sec >= Number(s.start) && (sec < Number(s.end) || i === segs.length - 1)) return s;
+      }
+      return null;
+    }
+
+    function drawStructureCanvas(canvas, def) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+
+      const w = rect.width;
+      const h = rect.height;
+      const win = getVisibleWindow();
+      ctx.clearRect(0, 0, w, h);
+
+      const segs = getStructureSegments(def.structureKey);
+      if (segs.length === 0 || win.span <= 0) {
+        ctx.font = "500 11px ui-sans-serif, system-ui, -apple-system, sans-serif";
+        ctx.fillStyle = "rgba(148, 163, 184, 0.6)";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("No structure analysis for this track yet", w / 2, h / 2);
+        return;
+      }
+
+      const curTime = el.audio.currentTime || 0;
+      const padY = 4;
+      const boxH = Math.max(12, h - padY * 2);
+
+      // First pass: fills and subtle top/bottom borders
+      for (let i = 0; i < segs.length; i++) {
+        const seg = segs[i];
+        const sStart = Number(seg.start);
+        const sEnd = Number(seg.end);
+        if (sEnd <= win.start || sStart >= win.end) continue;
+
+        const x1 = Math.max(0, ((sStart - win.start) / win.span) * w);
+        const x2 = Math.min(w, ((sEnd - win.start) / win.span) * w);
+        const bw = x2 - x1;
+        if (bw < 0.75) continue;
+
+        const st = getStructureStyle(seg.label);
+        const isActive = curTime >= sStart && (curTime < sEnd || i === segs.length - 1);
+
+        ctx.fillStyle = isActive ? st.activeFill : st.fill;
+        ctx.fillRect(x1, padY, bw, boxH);
+
+        // Crisp inset top & bottom borders
+        ctx.fillStyle = isActive ? st.border : `${st.border}aa`;
+        ctx.fillRect(x1, padY, bw, isActive ? 2 : 1.5);
+        ctx.fillRect(x1, padY + boxH - (isActive ? 2 : 1.5), bw, isActive ? 2 : 1.5);
+      }
+
+      // Second pass: crisp full-height vertical boundary borders & labels
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (let i = 0; i < segs.length; i++) {
+        const seg = segs[i];
+        const sStart = Number(seg.start);
+        const sEnd = Number(seg.end);
+        if (sEnd <= win.start || sStart >= win.end) continue;
+
+        const x1 = Math.max(0, ((sStart - win.start) / win.span) * w);
+        const x2 = Math.min(w, ((sEnd - win.start) / win.span) * w);
+        const bw = x2 - x1;
+        const st = getStructureStyle(seg.label);
+        const isActive = curTime >= sStart && (curTime < sEnd || i === segs.length - 1);
+
+        // Vertical border on start edge
+        if (sStart > win.start && sStart < win.end) {
+          ctx.strokeStyle = isActive ? st.border : "rgba(226, 232, 240, 0.52)";
+          ctx.lineWidth = isActive ? 1.75 : 1.25;
+          ctx.beginPath();
+          ctx.moveTo(x1, 0);
+          ctx.lineTo(x1, h);
+          ctx.stroke();
+        }
+        // Highlight active section's end border too
+        if (isActive && sEnd > win.start && sEnd < win.end) {
+          ctx.strokeStyle = st.border;
+          ctx.lineWidth = 1.75;
+          ctx.beginPath();
+          ctx.moveTo(x2, 0);
+          ctx.lineTo(x2, h);
+          ctx.stroke();
+        }
+
+        // Centered label (auto-abbreviate or elide on narrow blocks)
+        if (bw >= 20) {
+          ctx.font = `${isActive ? "700" : "600"} 11px ui-sans-serif, system-ui, -apple-system, sans-serif`;
+          let text = st.label;
+          if (ctx.measureText(text).width > bw - 8) {
+            ctx.font = "600 10px ui-sans-serif, system-ui, -apple-system, sans-serif";
+            if (ctx.measureText(text).width > bw - 6) {
+              text = st.short;
+            }
+          }
+          if (ctx.measureText(text).width <= bw - 4) {
+            ctx.fillStyle = st.text;
+            ctx.fillText(text, x1 + bw / 2, h / 2 + 0.5);
+          }
+        }
+      }
     }
 
     /* ---------- 10s Section Like Rating Lane (0-3 scale) ---------- */
@@ -6396,6 +6591,19 @@
                 parts.push("Instrumental");
               }
               label = parts.join(" · ");
+            }
+          } else if (lid === "full:structure_allin1" || lid === "full:structure_hybrid") {
+            const def = LANE_CATALOG[lid];
+            const seg = findStructureSegmentAtTime(def.structureKey, t);
+            if (seg) {
+              const durS = Math.max(0, Number(seg.end) - Number(seg.start));
+              const confStr = seg.confidence != null ? ` · ${Math.round(Number(seg.confidence) * 100)}%` : "";
+              label += ` · ${formatStructureLabel(seg.label)} (${fmtTime(seg.start, false)}–${fmtTime(seg.end, false)} · ${Math.round(durS)}s${confStr})`;
+              if (seg.lyric_snippet) {
+                const snip = String(seg.lyric_snippet).trim();
+                const shortSnip = snip.length > 44 ? `${snip.slice(0, 41)}…` : snip;
+                label += ` · "${shortSnip}"`;
+              }
             }
           }
           badge.textContent = label;

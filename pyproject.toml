@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "all-in-one-infer>=3.1.0",
     "beat-this>=1.1.0",
     "demucs>=4.0.1",
     "faster-whisper>=1.1.0",
@@ -29,6 +30,7 @@ annotate-tracks = "mapping_favourite_music_tracks.viewer:main"
 predict-tiers = "mapping_favourite_music_tracks.predictions:main"
 extract-stems = "mapping_favourite_music_tracks.audio_analysis:main"
 extract-beats = "mapping_favourite_music_tracks.audio_analysis:main_beats"
+extract-structure = "mapping_favourite_music_tracks.structure_analysis:main"
 
 [build-system]
 requires = ["uv_build>=0.11.26,<0.12.0"]
