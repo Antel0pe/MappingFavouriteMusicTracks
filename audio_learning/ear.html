@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>View of Ear — Vocal Wave Explorer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="title-group">
+        <h1>View of Ear</h1>
+        <span id="clipMeta" class="clip-meta">Loading vocal_10s.wav…</span>
+      </div>
+      <div class="topbar-actions">
+        <a class="btn btn-subtle nav-link" href="index.html">← Vocal Wave Explorer</a>
+        <label class="btn btn-subtle file-btn" for="audioFileInput">
+          Load Audio
+          <input id="audioFileInput" type="file" accept="audio/*" />
+        </label>
+      </div>
+    </header>
+
+    <section class="panel ear-scrub-wrap" aria-label="Clip waveform and scrubber">
+      <canvas id="earOverviewCanvas"></canvas>
+    </section>
+
+    <section class="controls-row" aria-label="Player controls">
+      <div class="btn-group">
+        <button id="playBtn" type="button" class="btn btn-primary" disabled>Play</button>
+        <button id="restartBtn" type="button" class="btn" disabled>Restart</button>
+        <label class="loop-toggle">
+          <input id="loopToggle" type="checkbox" checked />
+          <span>Loop</span>
+        </label>
+      </div>
+
+      <span id="timeReadout" class="play-dur-badge">0.00 s / 0.00 s</span>
+    </section>
+
+    <section class="panel ear-panel" aria-label="Unrolled ear membrane">
+      <div class="readout-bar">
+        <div id="heardReadout" class="readout">Heard: —</div>
+        <div id="hoverReadout" class="readout">Hover line to inspect a frequency</div>
+      </div>
+      <canvas id="membraneCanvas"></canvas>
+      <div class="hint-row">
+        <span class="hint">Straight membrane from 20 Hz to 20,000 Hz (ratio/octave spacing) · Simulated spring at every point · Human hearing threshold</span>
+        <div class="ear-legend">
+          <span class="legend-item"><span class="legend-swatch legend-swatch-quiet"></span>Inaudible</span>
+          <span class="legend-item"><span class="legend-swatch legend-swatch-heard"></span>Heard</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="ear.js"></script>
+</body>
+</html>

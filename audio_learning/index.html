@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Vocal Wave Explorer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="title-group">
+        <h1>Vocal Wave Explorer</h1>
+        <span id="clipMeta" class="clip-meta">Loading vocal_10s.wav…</span>
+      </div>
+      <div class="topbar-actions">
+        <a class="btn btn-subtle nav-link" href="ear.html">View of Ear →</a>
+        <label class="btn btn-subtle file-btn" for="audioFileInput">
+          Load Audio
+          <input id="audioFileInput" type="file" accept="audio/*" />
+        </label>
+      </div>
+    </header>
+
+    <section class="panel overview-panel" aria-label="Full clip overview">
+      <canvas id="overviewCanvas"></canvas>
+    </section>
+
+    <section class="layer-panel" aria-label="Sound wave layers">
+      <div class="layer-bar">
+        <div class="layer-buttons" role="group" aria-label="Select sound layer">
+          <button type="button" class="btn layer-btn" data-layer="hills">1. Just the Hills</button>
+          <button type="button" class="btn layer-btn" data-layer="pitch">2. + Main Vibration (Pitch)</button>
+          <button type="button" class="btn layer-btn" data-layer="vowels">3. + Vowel Ripples</button>
+          <button type="button" class="btn layer-btn active" data-layer="full">4. Full Vocal (+ Consonants)</button>
+        </div>
+        <div class="layer-overlays">
+          <label class="overlay-toggle" title="Draw the smooth loudness outline (one hill per word, valley for breath) over the wave">
+            <input id="showHillsToggle" type="checkbox" checked />
+            <span class="swatch swatch-hills"></span>
+            <span>Show Hills Outline</span>
+          </label>
+          <label class="overlay-toggle" title="Draw Layer 2's clean fundamental wave behind Layers 3–4 so you can see extra ripples riding on top">
+            <input id="showMainWaveToggle" type="checkbox" />
+            <span class="swatch swatch-main"></span>
+            <span>Show Main Wave</span>
+          </label>
+        </div>
+      </div>
+      <div id="layerCaption" class="layer-caption">4. Full Vocal (+ Consonants): Adding fast jagged spikes on top finishes the words with crisp consonants ('s', 't', breath).</div>
+    </section>
+
+    <section class="panel wave-panel" aria-label="Zoomable waveform">
+      <div class="readout-bar">
+        <div id="viewReadout" class="readout">View: —</div>
+        <div class="readout readout-sel-wrap">
+          <span id="selReadout">Selection: none</span>
+          <button id="clearSelBtn" type="button" class="link-btn" hidden>Clear</button>
+        </div>
+      </div>
+      <div class="wave-stage">
+        <div class="wave-canvas-wrap">
+          <canvas id="waveCanvas"></canvas>
+        </div>
+        <aside class="cone-panel" aria-label="Air pressure and speaker cone simulation">
+          <div class="cone-header">AIR / SPEAKER</div>
+          <canvas id="coneCanvas"></canvas>
+          <div class="cone-readout">
+            <div id="conePressure" class="cone-pressure">Rest 0.00</div>
+            <div id="coneMotion" class="cone-motion">Ready</div>
+          </div>
+        </aside>
+      </div>
+      <div class="hint-row">
+        <span class="hint">Scroll to zoom · Drag to select · Shift+drag to pan · Double-click to snap 1 wave · Hover to move speaker</span>
+        <span id="statusNotice" class="status-notice"></span>
+      </div>
+    </section>
+
+    <section class="controls-row" aria-label="Zoom controls">
+      <span class="group-label">Zoom</span>
+      <div class="btn-group zoom-presets">
+        <button type="button" class="btn btn-chip" data-zoom="10">10 s</button>
+        <button type="button" class="btn btn-chip" data-zoom="2">2 s</button>
+        <button type="button" class="btn btn-chip" data-zoom="0.25">250 ms</button>
+        <button type="button" class="btn btn-chip" data-zoom="0.03">30 ms</button>
+        <button type="button" class="btn btn-chip" data-zoom="0.006">6 ms</button>
+        <button type="button" class="btn btn-chip" data-zoom="0.002">2 ms</button>
+      </div>
+      <div class="zoom-fine">
+        <button id="zoomOutBtn" type="button" class="btn btn-icon" title="Zoom out (-)">−</button>
+        <input id="zoomSlider" type="range" min="0" max="1000" value="0" aria-label="Zoom level" />
+        <button id="zoomInBtn" type="button" class="btn btn-icon" title="Zoom in (+)">+</button>
+      </div>
+      <div class="btn-group">
+        <button id="panLeftBtn" type="button" class="btn btn-icon" title="Pan left (←)">←</button>
+        <button id="panRightBtn" type="button" class="btn btn-icon" title="Pan right (→)">→</button>
+      </div>
+    </section>
+
+    <section class="controls-row playback-row" aria-label="Playback and wave controls">
+      <div class="btn-group">
+        <button id="playViewBtn" type="button" class="btn btn-primary" disabled>Play View</button>
+        <button id="playSelBtn" type="button" class="btn" disabled>Play Selection</button>
+        <button id="playFullBtn" type="button" class="btn" disabled>Play Full 10s</button>
+        <label class="loop-toggle">
+          <input id="loopToggle" type="checkbox" />
+          <span>Loop</span>
+        </label>
+        <label class="loop-toggle" title="Automatically draw out short zoomed views to at least 1.5 seconds so you can hear and see them">
+          <input id="autoExtendToggle" type="checkbox" checked />
+          <span>Stretch tiny views (≥ 1.5 s)</span>
+        </label>
+        <span id="playDurBadge" class="play-dur-badge">Plays for 10.0 s</span>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="btn-group">
+        <button id="selectWaveBtn" type="button" class="btn" disabled>Select 1 Wave</button>
+        <button id="prevWaveBtn" type="button" class="btn" disabled>‹ Prev Wave</button>
+        <button id="nextWaveBtn" type="button" class="btn" disabled>Next Wave ›</button>
+      </div>
+    </section>
+
+    <section class="controls-row speed-row" aria-label="Slowdown controls">
+      <span class="group-label">Slowdown</span>
+      <div class="btn-group speed-presets">
+        <button type="button" class="btn btn-chip" data-slow="1">1× (Normal)</button>
+        <button type="button" class="btn btn-chip" data-slow="2">2× slower</button>
+        <button type="button" class="btn btn-chip" data-slow="4">4× slower</button>
+        <button type="button" class="btn btn-chip" data-slow="8">8× slower</button>
+        <button type="button" class="btn btn-chip" data-slow="20">20× slower</button>
+      </div>
+      <div class="speed-fine">
+        <input id="speedSlider" type="range" min="0" max="1000" step="1" value="0" aria-label="Playback slowdown factor" />
+        <span id="speedValue" class="speed-value">Normal (1×)</span>
+      </div>
+      <div class="divider"></div>
+      <div class="mode-toggle" role="group" aria-label="Slowdown mode">
+        <button id="modeAudibleBtn" type="button" class="btn btn-mode active" data-mode="audible"
+          title="Stretches time cleanly while keeping vocal pitch audible at every zoom level">Natural Pitch (Audible)</button>
+        <button id="modeRawBtn" type="button" class="btn btn-mode" data-mode="raw"
+          title="Literally stretches the raw wave peaks and troughs, lowering pitch">Raw Wave (Lowers Pitch)</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

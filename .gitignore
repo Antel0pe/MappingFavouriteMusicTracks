@@ -19,6 +19,16 @@ ENV/
 # Local datasets, exports, and downloaded audio
 data/
 projects/
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.m4a
+*.aac
+
+# Caches
+.cache/
+*.cache
 
 # Environment & secrets
 .env
