@@ -12,6 +12,7 @@ dependencies = [
     "beat-this>=1.1.0",
     "demucs>=4.0.1",
     "faster-whisper>=1.1.0",
+    "matplotlib>=3.11.2",
     "pandas>=3.1.2",
     "rapidfuzz>=3.14.7",
     "scipy>=1.18.1",
@@ -19,6 +20,7 @@ dependencies = [
     "torch>=2.15.0",
     "torchaudio>=2.11.1",
     "torchcrepe>=0.0.24",
+    "transformers>=5.27.1",
     "yt-dlp>=2026.12.6",
     "ytmusicapi>=1.12.4",
 ]
@@ -31,6 +33,7 @@ predict-tiers = "mapping_favourite_music_tracks.predictions:main"
 extract-stems = "mapping_favourite_music_tracks.audio_analysis:main"
 extract-beats = "mapping_favourite_music_tracks.audio_analysis:main_beats"
 extract-structure = "mapping_favourite_music_tracks.structure_analysis:main"
+extract-embeddings = "mapping_favourite_music_tracks.embeddings:main"
 
 [build-system]
 requires = ["uv_build>=0.11.26,<0.12.0"]
