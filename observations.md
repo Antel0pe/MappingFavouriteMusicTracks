@@ -70,4 +70,18 @@
   - **sing-along pace (syllabic flow rate):** steady, active vocal syllable pacing seems common across liked sections (whereas slower singing pace stood out on *Over That*), though uncertain how universally required it is across different song styles
   - **song dynamicity / evolving elements:** rather than a narrow "chorus loudness lift" rule, having enough dynamic variation across elements (shifts in pitch, loudness, arrangement/texture) to keep the song feeling fresh and moving rather than static throughout seems relevant
 
+## 2026-12-28
+
+- **unseen pop radio review — three distinct failure modes beyond "bright vocal pop":**
+  - **missing punchy beat:** *KATSEYE — Animal* (`150 BPM`, lowest low-end kick share `0.523` of the group) fooled both `CLAP`/`MERT` (`0.94–1.00`) and raw `beat_presence` (`91%`) even though it felt mostly vocal with little present beat
+  - **"anxiety energy" vs. "bop energy":** *Dallin Dance — Stuck in Traffic* (`142.3 BPM`, erratic `std 5.4`, flat brickwall loudness `full_std 0.102`, patchy `beat_mean 61%`) felt too frantic/anxious despite a nice section around `0:50`. `CLAP`/`MERT` scored it `0.91–1.00`, while **6-metric LogReg rejected it at `0.02`**
+  - **EDM skew vs. pop songcraft:** *Nicholas Ngai — You'll Find Me* (`103 BPM`, very thin/bright `596 Hz` instrumental pitch center, sparse `beat_mean 55%`, low `drum_rms 0.126`) leaned too EDM. `CLAP`/`MERT` scored it `0.98–1.00`, while **6-metric LogReg rejected it at `0.15`**
+  - **good-not-great boundary:** *KAKI — Back Of My Mind* (`83 BPM`, `419 Hz` inst, `6met 0.41`) and *Terrian — Big God* (`83 BPM`, `354 Hz` inst, `6met 0.98`, `MERT-95M mean+max 0.41`) both sit on the slow `83 BPM` edge — solid tracks, just missing something
+- **spontaneous distracted Alt-Tab hit — *Lil GG — One Night* (`118.0 BPM`, `351 Hz` inst center):**
+  - heard passively while working; nodded subconsciously earlier, then Alt-Tabbed at the final chorus around **`2:30`** and looped 3–4×
+  - **high vocals (`C4+`) are NOT a hard requirement:** *One Night* scored **`0.0`** on `vocal_pitch_floor` across every single window (`F#3` median, `E3` chorus), dropping its rule-based `Mean6P80` to `65.9`, yet **6-metric LogReg still scored it `0.82`**, `MERT-95M mean+max` scored **`0.85`**, and `CLAP` mapped it straight to *Lost Stars — Text You Back* (`sim 0.913`, A-tier), *Dream About You* (S-tier), and *One of One* (S-tier)
+  - **progressive escalation at `2:30`:** drum hit density builds steadily from `~1.0/s` (`0:00–0:40`) → `~2.1/s` (`0:40–1:40`) → **`3.0–3.2/s` (`2:20–2:50`)**, peaking at **`2:30–2:40`** with a `tone=100` surge and a sharp Whisper clarity drop (`100 → 24`, consistent with layered/stacked chorus vocals)
+  - **ground-truth insight:** passive/distracted listening (where nodding turns into an Alt-Tab, especially as a late escalating chorus hits/ends) may produce much cleaner labels than active first-60s critical grading
+
+
 
