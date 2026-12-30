@@ -3117,6 +3117,17 @@
     let audioCtx = null;
     let toastTimer = null;
 
+    const audioDeck = {
+      trackId: null,
+      sources: new Map(), // source -> { audio: HTMLAudioElement|null, blobUrl: string|null, loadPromise: Promise|null }
+      fetchControllers: new Map(), // source -> AbortController
+      activeSource: "full",
+      desiredPlaying: false,
+      switching: false,
+      swapping: false,
+      switchSeq: 0,
+    };
+
     function showToast(msg) {
       el.toast.textContent = msg;
       el.toast.classList.add("show");
@@ -3957,11 +3968,12 @@
       return `${Number(rate.toFixed(2))}×`;
     }
 
-    function applyPlaybackRate() {
+    function applyPlaybackRate(targetAudio = el.audio) {
+      if (!targetAudio) return;
       const rate = state.playbackRate || 1;
-      el.audio.defaultPlaybackRate = rate;
-      el.audio.playbackRate = rate;
-      if ("preservesPitch" in el.audio) el.audio.preservesPitch = true;
+      targetAudio.defaultPlaybackRate = rate;
+      targetAudio.playbackRate = rate;
+      if ("preservesPitch" in targetAudio) targetAudio.preservesPitch = true;
     }
 
     function updateSpeedUI() {
@@ -3984,7 +3996,12 @@
       }
       const clamped = Math.max(SPEED_MIN, Math.min(SPEED_MAX, Math.round(parsed * 100) / 100));
       state.playbackRate = clamped;
-      applyPlaybackRate();
+      applyPlaybackRate(el.audio);
+      audioDeck.sources.forEach((entry) => {
+        if (entry && entry.audio && entry.audio !== el.audio) {
+          applyPlaybackRate(entry.audio);
+        }
+      });
       updateSpeedUI();
       if (!silent) showToast(`Playback speed: ${formatPlaybackRate(clamped)}`);
     }
@@ -4061,7 +4078,252 @@
       });
     }
 
-    function switchAudioSource(newSource) {
+    function attachDeckAudioListeners(audio) {
+      audio.addEventListener("loadedmetadata", () => {
+        if (audio !== el.audio) return;
+        applyPlaybackRate(audio);
+        updateTimeAxis();
+        renderAnnotationsInLanes();
+        updatePlayhead();
+      });
+      audio.addEventListener("play", () => {
+        if (audio !== el.audio) return;
+        audioDeck.desiredPlaying = true;
+        el.playPauseLabel.textContent = "Pause";
+      });
+      audio.addEventListener("pause", () => {
+        if (audio !== el.audio || audioDeck.swapping) return;
+        audioDeck.desiredPlaying = false;
+        el.playPauseLabel.textContent = "Play";
+        updatePlayhead();
+      });
+      audio.addEventListener("ended", () => {
+        if (audio !== el.audio) return;
+        audioDeck.desiredPlaying = false;
+        el.playPauseLabel.textContent = "Play";
+        state.segmentStopAt = null;
+        updatePlayhead();
+      });
+    }
+
+    function createDeckAudioElement() {
+      const audio = new Audio();
+      audio.preload = "auto";
+      attachDeckAudioListeners(audio);
+      applyPlaybackRate(audio);
+      return audio;
+    }
+
+    function abortPendingFetches(exceptSource = null) {
+      for (const [src, controller] of audioDeck.fetchControllers.entries()) {
+        if (src === exceptSource) continue;
+        try {
+          controller.abort();
+        } catch {}
+        audioDeck.fetchControllers.delete(src);
+      }
+    }
+
+    function disposeAudioEntry(entry) {
+      if (!entry) return;
+      if (entry.audio) {
+        try {
+          entry.audio.pause();
+          entry.audio.removeAttribute("src");
+          entry.audio.load();
+        } catch {}
+      }
+      if (entry.blobUrl) {
+        try {
+          URL.revokeObjectURL(entry.blobUrl);
+        } catch {}
+        entry.blobUrl = null;
+      }
+    }
+
+    function resetAudioDeckForTrack(trackId, fullAudioUrl) {
+      audioDeck.switchSeq += 1;
+      abortPendingFetches();
+      audioDeck.swapping = true;
+      try {
+        const seen = new Set();
+        for (const entry of audioDeck.sources.values()) {
+          if (entry && entry.audio) seen.add(entry.audio);
+          disposeAudioEntry(entry);
+        }
+        if (el.audio && !seen.has(el.audio)) {
+          try {
+            el.audio.pause();
+          } catch {}
+        }
+        audioDeck.sources.clear();
+
+        const fullAudio = createDeckAudioElement();
+        fullAudio.src = fullAudioUrl;
+        fullAudio.load();
+        audioDeck.sources.set("full", { audio: fullAudio, blobUrl: null, loadPromise: null });
+
+        el.audio = fullAudio;
+        audioDeck.trackId = trackId;
+        audioDeck.activeSource = "full";
+        audioDeck.desiredPlaying = false;
+        audioDeck.switching = false;
+        el.playPauseLabel.textContent = "Play";
+      } finally {
+        audioDeck.swapping = false;
+      }
+    }
+
+    function evictInactiveStemCache() {
+      for (const [src, entry] of audioDeck.sources.entries()) {
+        if (src === "full" || src === audioDeck.activeSource || (entry && entry.audio === el.audio)) continue;
+        const controller = audioDeck.fetchControllers.get(src);
+        if (controller) {
+          try { controller.abort(); } catch {}
+          audioDeck.fetchControllers.delete(src);
+        }
+        disposeAudioEntry(entry);
+        audioDeck.sources.delete(src);
+      }
+    }
+
+    function waitForAudioMetadata(audio) {
+      if (audio.readyState >= 1 && Number.isFinite(audio.duration) && audio.duration > 0) {
+        return Promise.resolve();
+      }
+      return new Promise((resolve, reject) => {
+        const cleanup = () => {
+          audio.removeEventListener("loadedmetadata", onReady);
+          audio.removeEventListener("durationchange", onDuration);
+          audio.removeEventListener("error", onError);
+        };
+        const onReady = () => {
+          if (audio.readyState >= 1) {
+            cleanup();
+            resolve();
+          }
+        };
+        const onDuration = () => {
+          if (audio.readyState >= 1 && Number.isFinite(audio.duration) && audio.duration > 0) {
+            cleanup();
+            resolve();
+          }
+        };
+        const onError = () => {
+          cleanup();
+          reject(new Error("Audio metadata load failed"));
+        };
+        audio.addEventListener("loadedmetadata", onReady);
+        audio.addEventListener("durationchange", onDuration);
+        audio.addEventListener("error", onError);
+      });
+    }
+
+    async function prepareAudioAtTime(audio, targetTime) {
+      await waitForAudioMetadata(audio);
+      const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : getDuration();
+      const clamped = dur > 0 ? Math.max(0, Math.min(dur - 0.01, targetTime)) : 0;
+
+      if (Math.abs((audio.currentTime || 0) - clamped) > 0.015) {
+        await new Promise((resolve, reject) => {
+          let settled = false;
+          const finish = (err) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            audio.removeEventListener("seeked", onSeeked);
+            audio.removeEventListener("error", onError);
+            if (err) reject(err);
+            else resolve();
+          };
+          const onSeeked = () => finish();
+          const onError = () => finish(new Error("Audio seek failed"));
+          const timer = setTimeout(() => finish(), 1500);
+          audio.addEventListener("seeked", onSeeked);
+          audio.addEventListener("error", onError);
+          audio.currentTime = clamped;
+          if (!audio.seeking && Math.abs((audio.currentTime || 0) - clamped) <= 0.02) {
+            finish();
+          }
+        });
+      }
+
+      if (audio.readyState < 2) {
+        await new Promise((resolve, reject) => {
+          let settled = false;
+          const finish = (err) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            audio.removeEventListener("canplay", onCanPlay);
+            audio.removeEventListener("loadeddata", onCanPlay);
+            audio.removeEventListener("error", onError);
+            if (err) reject(err);
+            else resolve();
+          };
+          const onCanPlay = () => finish();
+          const onError = () => finish(new Error("Audio buffer load failed"));
+          const timer = setTimeout(() => finish(), 600);
+          audio.addEventListener("canplay", onCanPlay);
+          audio.addEventListener("loadeddata", onCanPlay);
+          audio.addEventListener("error", onError);
+          if (audio.readyState >= 2) finish();
+        });
+      }
+    }
+
+    function ensureSourceAudio(trackId, source) {
+      const existing = audioDeck.sources.get(source);
+      if (existing) {
+        if (existing.loadPromise) return existing.loadPromise;
+        return waitForAudioMetadata(existing.audio).then(() => existing.audio);
+      }
+
+      const controller = new AbortController();
+      audioDeck.fetchControllers.set(source, controller);
+      const entry = { audio: null, blobUrl: null, loadPromise: null };
+      audioDeck.sources.set(source, entry);
+
+      const url = `/api/audio/${encodeURIComponent(trackId)}?source=${encodeURIComponent(source)}`;
+      const loadPromise = (async () => {
+        try {
+          const resp = await fetch(url, { signal: controller.signal });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const blob = await resp.blob();
+          if (audioDeck.trackId !== trackId || controller.signal.aborted) return null;
+
+          const blobUrl = URL.createObjectURL(blob);
+          if (audioDeck.trackId !== trackId || controller.signal.aborted) {
+            try { URL.revokeObjectURL(blobUrl); } catch {}
+            return null;
+          }
+
+          const audio = createDeckAudioElement();
+          entry.audio = audio;
+          entry.blobUrl = blobUrl;
+          audio.src = blobUrl;
+          audio.load();
+          await waitForAudioMetadata(audio);
+          entry.loadPromise = null;
+          return audio;
+        } catch (err) {
+          if (audioDeck.sources.get(source) === entry) {
+            disposeAudioEntry(entry);
+            audioDeck.sources.delete(source);
+          }
+          throw err;
+        } finally {
+          if (audioDeck.fetchControllers.get(source) === controller) {
+            audioDeck.fetchControllers.delete(source);
+          }
+        }
+      })();
+
+      entry.loadPromise = loadPromise;
+      return loadPromise;
+    }
+
+    async function switchAudioSource(newSource) {
       if (!state.currentTrackId) return;
       if (newSource !== "full" && !isAudioSourceAvailable(newSource)) {
         showToast("Extract 6 stems first to solo this stem");
@@ -4069,27 +4331,86 @@
       }
       if (state.audioSource === newSource) return;
 
-      const curTime = el.audio.currentTime || 0;
-      const wasPlaying = !el.audio.paused;
+      const trackId = state.currentTrackId;
       state.audioSource = newSource;
       updateAudioSourceUI();
       updateLaneMetadataLabels();
-
-      const nextUrl = `/api/audio/${encodeURIComponent(state.currentTrackId)}?source=${encodeURIComponent(newSource)}`;
-      const onMeta = () => {
-        el.audio.removeEventListener("loadedmetadata", onMeta);
-        applyPlaybackRate();
-        const dur = getDuration();
-        if (dur > 0) el.audio.currentTime = Math.max(0, Math.min(dur, curTime));
-        updatePlayhead();
-        if (wasPlaying) el.audio.play().catch(() => {});
-      };
-      el.audio.addEventListener("loadedmetadata", onMeta);
-      el.audio.src = nextUrl;
-      el.audio.load();
-      applyPlaybackRate();
-
       showToast(`Audio: ${AUDIO_SOURCE_LABELS[newSource] || newSource}`);
+
+      const seq = ++audioDeck.switchSeq;
+      abortPendingFetches(newSource);
+
+      if (audioDeck.activeSource === newSource) {
+        audioDeck.switching = false;
+        if (audioDeck.desiredPlaying && el.audio.paused) {
+          el.audio.play().catch((err) => {
+            if (err && err.name !== "AbortError") {
+              audioDeck.desiredPlaying = !el.audio.paused;
+              el.playPauseLabel.textContent = el.audio.paused ? "Play" : "Pause";
+            }
+          });
+        }
+        return;
+      }
+
+      audioDeck.switching = true;
+      try {
+        const nextAudio = await ensureSourceAudio(trackId, newSource);
+        if (!nextAudio || seq !== audioDeck.switchSeq || state.currentTrackId !== trackId) return;
+
+        await prepareAudioAtTime(nextAudio, el.audio.currentTime || 0);
+        if (seq !== audioDeck.switchSeq || state.currentTrackId !== trackId) return;
+
+        const liveTime = el.audio.currentTime || 0;
+        if (
+          (audioDeck.desiredPlaying || Math.abs(liveTime - (nextAudio.currentTime || 0)) > 0.08) &&
+          Math.abs(liveTime - (nextAudio.currentTime || 0)) > 0.08
+        ) {
+          await prepareAudioAtTime(nextAudio, liveTime);
+          if (seq !== audioDeck.switchSeq || state.currentTrackId !== trackId) return;
+        }
+
+        const prevAudio = el.audio;
+        const shouldPlay = audioDeck.desiredPlaying;
+        audioDeck.swapping = true;
+        try {
+          el.audio = nextAudio;
+          audioDeck.activeSource = newSource;
+          audioDeck.switching = false;
+          if (prevAudio && prevAudio !== nextAudio) prevAudio.pause();
+          applyPlaybackRate(nextAudio);
+          state.lastClickTime = nextAudio.currentTime || 0;
+          if (shouldPlay) {
+            el.playPauseLabel.textContent = "Pause";
+            const playPromise = nextAudio.play();
+            if (playPromise && typeof playPromise.catch === "function") {
+              playPromise.catch((err) => {
+                if (el.audio === nextAudio && err && err.name !== "AbortError") {
+                  audioDeck.desiredPlaying = !nextAudio.paused;
+                  el.playPauseLabel.textContent = nextAudio.paused ? "Play" : "Pause";
+                }
+              });
+            }
+          } else {
+            nextAudio.pause();
+            el.playPauseLabel.textContent = "Play";
+          }
+          updatePlayhead();
+        } finally {
+          audioDeck.swapping = false;
+        }
+      } catch (err) {
+        if ((err && err.name === "AbortError") || seq !== audioDeck.switchSeq || state.currentTrackId !== trackId) {
+          return;
+        }
+        state.audioSource = audioDeck.activeSource;
+        audioDeck.switching = false;
+        updateAudioSourceUI();
+        updateLaneMetadataLabels();
+        audioDeck.desiredPlaying = !el.audio.paused;
+        el.playPauseLabel.textContent = el.audio.paused ? "Play" : "Pause";
+        showToast(`Could not load ${AUDIO_SOURCE_LABELS[newSource] || newSource}`);
+      }
     }
 
     function cycleAudioSource() {
@@ -4109,10 +4430,14 @@
       const data = await resp.json();
       if (state.currentTrackId !== trackId) return;
 
+      const prevFeaturesStatus = state.featuresStatus;
       state.featuresStatus = data.status || "missing";
       state.featuresMessage = data.message || "";
       state.hasFullStems = Boolean(data.has_full_stems);
       state.availableStems = Array.isArray(data.available_stems) ? data.available_stems : [];
+      if (prevFeaturesStatus === "processing" && state.featuresStatus === "ready") {
+        evictInactiveStemCache();
+      }
       if (state.audioSource !== "full" && !state.availableStems.includes(state.audioSource)) {
         state.audioSource = "full";
       }
@@ -4435,12 +4760,8 @@
       setSaveStatus("", "");
 
       const audioUrl = `/api/audio/${encodeURIComponent(trackId)}?source=full`;
-      el.audio.pause();
-      el.audio.src = audioUrl;
-      el.audio.load();
-      applyPlaybackRate();
+      resetAudioDeckForTrack(trackId, audioUrl);
       updateSpeedUI();
-      el.playPauseLabel.textContent = "Play";
 
       renderTierBar();
       renderScorecard();
@@ -6741,7 +7062,7 @@
             playSegBtn.blur();
             state.segmentStopAt = item.end;
             seekTo(item.start);
-            el.audio.play();
+            startPlayback();
             highlightItem(item.id);
           });
           timeGroup.appendChild(playSegBtn);
@@ -6806,11 +7127,34 @@
 
     /* ---------- Playback & annotation actions ---------- */
 
+    function startPlayback() {
+      if (!state.currentTrackId) return;
+      audioDeck.desiredPlaying = true;
+      el.playPauseLabel.textContent = "Pause";
+      if (audioDeck.switching && el.audio.paused) return;
+      const playPromise = el.audio.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch((err) => {
+          if (err && err.name !== "AbortError") {
+            audioDeck.desiredPlaying = !el.audio.paused;
+            el.playPauseLabel.textContent = el.audio.paused ? "Play" : "Pause";
+          }
+        });
+      }
+    }
+
+    function pausePlayback() {
+      audioDeck.desiredPlaying = false;
+      el.playPauseLabel.textContent = "Play";
+      if (el.audio && !el.audio.paused) el.audio.pause();
+      updatePlayhead();
+    }
+
     function togglePlayPause() {
       if (!state.currentTrackId) return;
       state.segmentStopAt = null;
-      if (el.audio.paused) el.audio.play();
-      else el.audio.pause();
+      if (audioDeck.desiredPlaying) pausePlayback();
+      else startPlayback();
     }
 
     function seekTo(seconds) {
@@ -6911,21 +7255,10 @@
 
     /* ---------- Audio & control events ---------- */
 
-    el.audio.addEventListener("loadedmetadata", () => {
-      applyPlaybackRate();
-      updateTimeAxis();
-      renderAnnotationsInLanes();
-      updatePlayhead();
-    });
-
-    el.audio.addEventListener("play", () => { el.playPauseLabel.textContent = "Pause"; });
-    el.audio.addEventListener("pause", () => { el.playPauseLabel.textContent = "Play"; updatePlayhead(); });
-    el.audio.addEventListener("ended", () => { el.playPauseLabel.textContent = "Play"; state.segmentStopAt = null; updatePlayhead(); });
-
     function animationLoop() {
       if (!el.audio.paused) {
         if (state.segmentStopAt !== null && el.audio.currentTime >= state.segmentStopAt) {
-          el.audio.pause();
+          pausePlayback();
           state.segmentStopAt = null;
         }
         updatePlayhead();
@@ -7338,7 +7671,7 @@
 
     async function openWaveLabForSection(sectionItem) {
       if (!state.currentTrackId || !sectionItem) return;
-      el.audio.pause();
+      pausePlayback();
       wlEl.audio.pause();
       clearTimeout(wl.pollTimer);
       clearTimeout(wl.renderTimer);

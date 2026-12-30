@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import mimetypes
 import re
@@ -70,6 +71,8 @@ MIME_OVERRIDES = {
 
 _RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)")
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_FEATURE_SUMMARY_LOCK = threading.Lock()
+_FEATURE_SUMMARY_CACHE: dict[Path, tuple[int, int, dict[str, object]]] = {}
 VALID_TIERS = ("S", "A", "B", "C", "D", "F")
 TIER_RANK = {"S": 5, "A": 4, "B": 3, "C": 2, "D": 1, "F": 0}
 TIER_DESCRIPTIONS = {
@@ -256,6 +259,79 @@ def load_section_ratings(annotations_path: Path = DEFAULT_ANNOTATIONS_PATH) -> p
     return pd.DataFrame(rows, columns=cols)
 
 
+def _get_feature_summary(track_id: str, features_dir: Path) -> dict[str, object]:
+    """Return cached lightweight feature summary keyed by (mtime_ns, size)."""
+    feat_path = features_dir / f"{track_id}.json"
+    empty: dict[str, object] = {
+        "has_vocal_pitch": False,
+        "loudness_stems": frozenset(),
+        "has_beats": False,
+        "bpm": None,
+    }
+    try:
+        st = feat_path.stat()
+    except OSError:
+        return empty
+    key = (st.st_mtime_ns, st.st_size)
+    with _FEATURE_SUMMARY_LOCK:
+        cached = _FEATURE_SUMMARY_CACHE.get(feat_path)
+        if cached and cached[0] == key[0] and cached[1] == key[1]:
+            return cached[2]
+    try:
+        data = json.loads(feat_path.read_text(encoding="utf-8"))
+    except Exception:
+        return empty
+    if not isinstance(data, dict):
+        return empty
+    loudness = data.get("loudness") if isinstance(data.get("loudness"), dict) else {}
+    loudness_stems = frozenset(
+        stem for stem in ALL_STEM_SOURCES if isinstance(loudness.get(stem), list) and len(loudness[stem]) > 0
+    )
+    beats = data.get("beats")
+    has_beats = isinstance(beats, dict) and isinstance(beats.get("beat_times"), list)
+    bpm: float | None = None
+    if isinstance(beats, dict) and beats.get("bpm") is not None:
+        try:
+            bpm = float(beats["bpm"])
+        except (TypeError, ValueError):
+            bpm = None
+    summary: dict[str, object] = {
+        "has_vocal_pitch": bool(data.get("vocal_pitch")),
+        "loudness_stems": loudness_stems,
+        "has_beats": has_beats,
+        "bpm": bpm,
+    }
+    with _FEATURE_SUMMARY_LOCK:
+        _FEATURE_SUMMARY_CACHE[feat_path] = (key[0], key[1], summary)
+    return summary
+
+
+def _resolve_manifest_audio_file(raw_audio_path: str, track_id: str, audio_dir: Path) -> Path | None:
+    """Resolve a track's local audio file path from a manifest row or audio_dir fallback."""
+    audio_file: Path | None = None
+    if raw_audio_path:
+        candidate = Path(raw_audio_path)
+        if not candidate.is_absolute():
+            candidate_from_cwd = Path.cwd() / candidate
+            candidate_from_audio = audio_dir / candidate.name
+            if candidate.exists():
+                audio_file = candidate
+            elif candidate_from_cwd.exists():
+                audio_file = candidate_from_cwd
+            elif candidate_from_audio.exists():
+                audio_file = candidate_from_audio
+        elif candidate.exists():
+            audio_file = candidate
+
+    if audio_file is None and audio_dir.exists():
+        for ext in AUDIO_EXTENSIONS:
+            cand = audio_dir / f"{track_id}{ext}"
+            if cand.exists() and cand.stat().st_size > 0:
+                audio_file = cand
+                break
+    return audio_file
+
+
 def discover_tracks(
     manifest_path: Path = DEFAULT_MANIFEST_PATH,
     audio_dir: Path = DEFAULT_AUDIO_DIR,
@@ -311,6 +387,11 @@ def discover_tracks(
             pred_entry = predictions.get(track_id) if isinstance(predictions, dict) else None
             pred_entry = pred_entry if isinstance(pred_entry, dict) else {}
             items = ann_entry.get("items") or []
+            available_stems = get_available_stems(track_id, stems_dir)
+            avail_set = set(available_stems)
+            summary = _get_feature_summary(track_id, features_dir)
+            has_vocal_pitch = bool(summary["has_vocal_pitch"])
+            loudness_stems = summary["loudness_stems"]
             tracks.append(
                 {
                     "id": track_id,
@@ -326,11 +407,13 @@ def discover_tracks(
                     "predicted_tier": pred_entry.get("predicted_tier"),
                     "predicted_note": pred_entry.get("note", ""),
                     "predicted_source": pred_entry.get("source", ""),
-                    "has_stems": has_extracted_stems(track_id, stems_dir, features_dir),
-                    "has_full_stems": has_full_stems(track_id, stems_dir, features_dir),
-                    "available_stems": get_available_stems(track_id, stems_dir),
-                    "has_beats": has_extracted_beats(track_id, features_dir),
-                    "bpm": get_track_bpm(track_id, features_dir),
+                    "has_stems": has_vocal_pitch and "vocals" in avail_set and "instrumental" in avail_set,
+                    "has_full_stems": has_vocal_pitch
+                    and all(s in avail_set for s in ALL_STEM_SOURCES)
+                    and all(s in loudness_stems for s in ALL_STEM_SOURCES),
+                    "available_stems": available_stems,
+                    "has_beats": bool(summary["has_beats"]),
+                    "bpm": summary["bpm"],
                     "moment_count": sum(1 for i in items if i.get("type") == "moment"),
                     "section_count": sum(1 for i in items if i.get("type") == "section"),
                 }
@@ -350,6 +433,11 @@ def discover_tracks(
             pred_entry = predictions.get(track_id) if isinstance(predictions, dict) else None
             pred_entry = pred_entry if isinstance(pred_entry, dict) else {}
             items = ann_entry.get("items") or []
+            available_stems = get_available_stems(track_id, stems_dir)
+            avail_set = set(available_stems)
+            summary = _get_feature_summary(track_id, features_dir)
+            has_vocal_pitch = bool(summary["has_vocal_pitch"])
+            loudness_stems = summary["loudness_stems"]
             tracks.append(
                 {
                     "id": track_id,
@@ -365,11 +453,13 @@ def discover_tracks(
                     "predicted_tier": pred_entry.get("predicted_tier"),
                     "predicted_note": pred_entry.get("note", ""),
                     "predicted_source": pred_entry.get("source", ""),
-                    "has_stems": has_extracted_stems(track_id, stems_dir, features_dir),
-                    "has_full_stems": has_full_stems(track_id, stems_dir, features_dir),
-                    "available_stems": get_available_stems(track_id, stems_dir),
-                    "has_beats": has_extracted_beats(track_id, features_dir),
-                    "bpm": get_track_bpm(track_id, features_dir),
+                    "has_stems": has_vocal_pitch and "vocals" in avail_set and "instrumental" in avail_set,
+                    "has_full_stems": has_vocal_pitch
+                    and all(s in avail_set for s in ALL_STEM_SOURCES)
+                    and all(s in loudness_stems for s in ALL_STEM_SOURCES),
+                    "available_stems": available_stems,
+                    "has_beats": bool(summary["has_beats"]),
+                    "bpm": summary["bpm"],
                     "moment_count": sum(1 for i in items if i.get("type") == "moment"),
                     "section_count": sum(1 for i in items if i.get("type") == "section"),
                 }
@@ -483,8 +573,55 @@ class ViewerApp:
         self.features_dir = features_dir
         self.predictions_path = predictions_path
         self.lock = threading.Lock()
+        self._audio_map_lock = threading.Lock()
+        self._audio_map_key: tuple[int, int, int, int] | None = None
+        self._audio_map_cache: dict[str, Path] = {}
         self.extraction_jobs: dict[str, dict[str, str]] = {}
         self.beat_jobs: dict[str, dict[str, str]] = {}
+
+    def _get_full_audio_map(self, force_refresh: bool = False) -> dict[str, Path]:
+        """Lightweight cached mapping track_id -> full-mix audio Path without parsing JSON features."""
+        try:
+            m_st = self.manifest_path.stat()
+            manifest_mtime_ns = m_st.st_mtime_ns
+            manifest_size = m_st.st_size
+        except OSError:
+            manifest_mtime_ns = 0
+            manifest_size = 0
+        try:
+            audio_dir_mtime_ns = self.audio_dir.stat().st_mtime_ns
+        except OSError:
+            audio_dir_mtime_ns = 0
+        key = (manifest_mtime_ns, manifest_size, audio_dir_mtime_ns, 1 if self.audio_dir.exists() else 0)
+
+        with self._audio_map_lock:
+            if not force_refresh and self._audio_map_key == key:
+                return self._audio_map_cache
+
+            audio_map: dict[str, Path] = {}
+            if self.manifest_path.exists():
+                with self.manifest_path.open("r", encoding="utf-8", newline="") as fh:
+                    reader = csv.DictReader(fh)
+                    for row in reader:
+                        track_id = str(row.get("spotify_id") or "").strip()
+                        if not track_id:
+                            continue
+                        raw_audio_path = str(row.get("audio_path") or "").strip()
+                        audio_file = _resolve_manifest_audio_file(raw_audio_path, track_id, self.audio_dir)
+                        if audio_file is not None:
+                            audio_map[track_id] = audio_file.resolve()
+
+            if self.audio_dir.exists():
+                for audio_file in sorted(self.audio_dir.iterdir()):
+                    if not audio_file.is_file() or audio_file.suffix.lower() not in AUDIO_EXTENSIONS:
+                        continue
+                    track_id = audio_file.stem
+                    if track_id not in audio_map:
+                        audio_map[track_id] = audio_file.resolve()
+
+            self._audio_map_key = key
+            self._audio_map_cache = audio_map
+            return audio_map
 
     def get_tracks_and_map(self) -> tuple[list[dict[str, object]], dict[str, Path]]:
         with self.lock:
@@ -498,12 +635,14 @@ class ViewerApp:
             )
 
     def get_audio_path(self, track_id: str, source: str = "full") -> Path | None:
-        _, audio_map = self.get_tracks_and_map()
-        if source == "full":
-            return audio_map.get(track_id)
         if source in ALL_STEM_SOURCES:
             stem_path = get_stem_paths(track_id, self.stems_dir)[source]
             return stem_path.resolve() if stem_path.exists() and stem_path.stat().st_size > 0 else None
+        if source == "full":
+            path = self._get_full_audio_map().get(track_id)
+            if path is None or not path.exists():
+                path = self._get_full_audio_map(force_refresh=True).get(track_id)
+            return path if path and path.exists() else None
         return None
 
     def get_features_status(self, track_id: str) -> dict[str, object]:
@@ -787,7 +926,14 @@ class ViewerApp:
 
     def save_track_annotations(self, track_id: str, payload: dict) -> dict:
         with self.lock:
-            tracks, _ = discover_tracks(self.manifest_path, self.audio_dir, self.annotations_path)
+            tracks, _ = discover_tracks(
+                self.manifest_path,
+                self.audio_dir,
+                self.annotations_path,
+                self.stems_dir,
+                self.features_dir,
+                self.predictions_path,
+            )
             meta = next((t for t in tracks if t["id"] == track_id), {})
             raw = load_annotations_raw(self.annotations_path)
             tracks_dict = raw.setdefault("tracks", {})
@@ -893,7 +1039,9 @@ def make_handler(app: ViewerApp) -> type[BaseHTTPRequestHandler]:
             self.wfile.write(content)
 
         def _stream_audio(self, file_path: Path) -> None:
-            file_size = file_path.stat().st_size
+            st = file_path.stat()
+            file_size = st.st_size
+            etag = f'"{st.st_mtime_ns:x}-{file_size:x}"'
             ext = file_path.suffix.lower()
             content_type = MIME_OVERRIDES.get(ext) or mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
 
@@ -925,6 +1073,8 @@ def make_handler(app: ViewerApp) -> type[BaseHTTPRequestHandler]:
                 self.send_header("Accept-Ranges", "bytes")
                 self.send_header("Content-Range", f"bytes {start}-{end}/{file_size}")
                 self.send_header("Content-Length", str(length))
+                self.send_header("ETag", etag)
+                self.send_header("Cache-Control", "private, no-cache")
                 self.end_headers()
 
                 with file_path.open("rb") as fh:
@@ -941,6 +1091,8 @@ def make_handler(app: ViewerApp) -> type[BaseHTTPRequestHandler]:
                 self.send_header("Content-Type", content_type)
                 self.send_header("Accept-Ranges", "bytes")
                 self.send_header("Content-Length", str(file_size))
+                self.send_header("ETag", etag)
+                self.send_header("Cache-Control", "private, no-cache")
                 self.end_headers()
                 with file_path.open("rb") as fh:
                     while True:
@@ -1060,7 +1212,7 @@ def make_handler(app: ViewerApp) -> type[BaseHTTPRequestHandler]:
                 try:
                     self._stream_audio(audio_path)
                 except (BrokenPipeError, ConnectionResetError):
-                    pass
+                    self.close_connection = True
                 return
 
             self._send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
@@ -1145,7 +1297,7 @@ def make_handler(app: ViewerApp) -> type[BaseHTTPRequestHandler]:
                 try:
                     self._send_file_bytes(wav_bytes, "audio/wav")
                 except (BrokenPipeError, ConnectionResetError):
-                    pass
+                    self.close_connection = True
                 return
 
             self._send_json({"error": "Not found"}, HTTPStatus.NOT_FOUND)
