@@ -1024,7 +1024,7 @@ def ensure_felt_beats(
     return payload
 
 
-SECTION_METRICS_METHOD = "section_core_6metrics_v4"
+SECTION_METRICS_METHOD = "section_core_6metrics_v5"
 SECTION_METRICS_WINDOW_S = 10.0
 SECTION_METRICS_FIRST_CENTER_S = 5.0
 FELT_BEATS_DRUM_METHOD = "drum_sharp_attack_16th_v3"
@@ -1375,9 +1375,8 @@ def _extract_section_metrics(
                 if np.any((w_hit_times >= sub_edges[k]) & (w_hit_times < sub_edges[k + 1])):
                     filled_subs += 1
         continuity = filled_subs / float(n_sub)
-        primary_clarity = float(np.percentile(w_hit_clars, 70)) if hit_count > 0 else 0.0
-        rate_sat = min(1.0, hits_per_s / 1.5)
-        beat_score = float(np.clip(rate_sat * continuity * primary_clarity, 0.0, 1.0))
+        beat_eff = hits_per_s * continuity
+        beat_score = float(np.clip((beat_eff - 0.5) / (2.0 - 0.5), 0.0, 1.0))
 
         # Vocal activity check for Metrics 2, 3, 4, 5
         vm = (t_vp >= ws) & (t_vp < we) & np.isfinite(sm_midi) if len(t_vp) > 0 else np.zeros(0, dtype=bool)
@@ -1389,25 +1388,25 @@ def _extract_section_metrics(
 
         if is_voiced:
             med_midi = float(np.median(sm_midi[vm]))
-            # Metric 3: Fixed Vocal Pitch Floor (0.0 @ 60.0 C4 -> 1.0 @ 63.5 ~D#4, clamped)
-            pitch_floor_score = float(np.clip((med_midi - 60.0) / 3.5, 0.0, 1.0))
-            # Metric 4: Singer-Relative Register Lift (-0.5 st -> 0.0, +1.0 st -> 1.0, clamped)
+            # Metric 3: Fixed Vocal Pitch Floor (linear A#3 58.0 -> F#4 66.0, clamped)
+            pitch_floor_score = float(np.clip((med_midi - 58.0) / (66.0 - 58.0), 0.0, 1.0))
+            # Metric 4: Singer-Relative Register Lift (linear -1.0 st -> +3.0 st, clamped)
             lift_st = med_midi - float(track_median_midi)
-            register_lift_score = float(np.clip((lift_st + 0.5) / 1.5, 0.0, 1.0))
+            register_lift_score = float(np.clip((lift_st - (-1.0)) / (3.0 - (-1.0)), 0.0, 1.0))
 
-            # Metric 2: Vocal Tone Energy / Projection (Presence / (BaseHum + Presence + 2.5 * Air))
+            # Metric 2: Vocal Tone Energy / Projection (Presence / (BaseHum + Presence + 2.5 * Air), linear 5% -> 30%)
             sm = (t_stft >= ws) & (t_stft < we) & active_voc_stft
             if int(sm.sum()) >= 5:
                 hum_p = float(np.mean(p_hum[sm]))
                 pres_p = float(np.mean(p_pres[sm]))
                 air_p = float(np.mean(p_air[sm]))
                 presence_share = pres_p / (hum_p + pres_p + 2.5 * air_p + 1e-12)
-                tone_score = float(np.clip((presence_share - 0.08) / (0.24 - 0.08), 0.0, 1.0))
+                tone_score = float(np.clip((presence_share - 0.05) / (0.30 - 0.05), 0.0, 1.0))
             else:
                 presence_share = 0.0
                 tone_score = 0.0
 
-            # Metric 5: Vocal Syllabic Pace (4-8 Hz / 0.5-20 Hz modulation share, linear 7% -> 17%)
+            # Metric 5: Vocal Syllabic Pace (4-8 Hz / 0.5-20 Hz modulation share, linear 5% -> 20%)
             p0 = int(np.searchsorted(t_pace, ws, side="left"))
             p1 = int(np.searchsorted(t_pace, we, side="left"))
             ew = voc_pace_env[p0:p1]
@@ -1426,15 +1425,15 @@ def _extract_section_metrics(
                     mod48_share = 0.0
             else:
                 mod48_share = 0.0
-            pace_score = float(np.clip((mod48_share - 0.07) / (0.17 - 0.07), 0.0, 1.0))
+            pace_score = float(np.clip((mod48_share - 0.05) / (0.20 - 0.05), 0.0, 1.0))
 
-            # Metric 6: Vocal Clarity (full-mix Whisper tiny.en word prob * rate gate, 0.50 -> 0.70)
+            # Metric 6: Vocal Clarity (full-mix Whisper tiny.en word prob * rate gate, linear 0.40 -> 0.85)
             win_dur = max(1.0, we - ws)
             sw_words = [w for w in whisper_words if ws <= w[0] < we]
             clarity_prob = float(np.mean([w[2] for w in sw_words])) if sw_words else 0.0
             clarity_wps = len(sw_words) / win_dur
             clarity_raw = clarity_prob * min(1.0, clarity_wps / 1.5)
-            clarity_score = float(np.clip((clarity_raw - 0.50) / (0.70 - 0.50), 0.0, 1.0))
+            clarity_score = float(np.clip((clarity_raw - 0.40) / (0.85 - 0.40), 0.0, 1.0))
 
             windows_out.append(
                 {
@@ -2007,10 +2006,11 @@ def main(argv: list[str] | None = None) -> None:
         sid = row.get("spotify_id", "").strip()
         if not sid:
             continue
-        ap = Path(row.get("audio_path", "").strip())
-        if not ap.exists():
+        ap_raw = row.get("audio_path", "").strip()
+        ap = Path(ap_raw) if ap_raw else args.audio_dir / f"{sid}.opus"
+        if not ap.is_file():
             ap = args.audio_dir / f"{sid}.opus"
-        if ap.exists():
+        if ap.is_file():
             label = f"{row.get('artist_names', '').strip()} - {row.get('track_name', '').strip()}"
             manifest_map[sid] = (label, ap)
 
@@ -2106,10 +2106,11 @@ def main_beats(argv: list[str] | None = None) -> None:
         sid = row.get("spotify_id", "").strip()
         if not sid:
             continue
-        ap = Path(row.get("audio_path", "").strip())
-        if not ap.exists():
+        ap_raw = row.get("audio_path", "").strip()
+        ap = Path(ap_raw) if ap_raw else args.audio_dir / f"{sid}.opus"
+        if not ap.is_file():
             ap = args.audio_dir / f"{sid}.opus"
-        if ap.exists():
+        if ap.is_file():
             label = f"{row.get('artist_names', '').strip()} - {row.get('track_name', '').strip()}"
             manifest_map[sid] = (label, ap)
 
