@@ -697,7 +697,7 @@ class ViewerApp:
             vc_obj = features.get("vocal_contour") if isinstance(features.get("vocal_contour"), dict) else {}
             if vc_obj.get("method") != VOCAL_CONTOUR_METHOD or not isinstance(vc_obj.get("points"), list):
                 try:
-                    features = ensure_vocal_contour(track_id, self.features_dir) or features
+                    features = ensure_vocal_contour(track_id, self.stems_dir, self.features_dir) or features
                 except Exception:
                     pass
         if stems_ready and features and "drums" in available_stems:

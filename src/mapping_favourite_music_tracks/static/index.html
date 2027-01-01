@@ -2775,8 +2775,8 @@
         id: "vocals:contour",
         source: "vocals",
         view: "contour",
-        viewLabel: "Contour (Range · Wave · Pitch)",
-        title: "Vocals · Contour (Range · Wave · Pitch)",
+        viewLabel: "Vocal Range · Connected Notes · Pitch",
+        title: "Vocals · Vocal Range, Connected Notes & Pitch",
         kind: "vocal_contour",
         requiresStems: true,
         requiredStem: "vocals",
@@ -3086,7 +3086,7 @@
         vocal_pace: true,
         vocal_clarity: true,
       },
-      drumPatternVisible: { A: true, B: true, C: true },
+      drumPatternVisible: { A: true, B: true, C: true, U: true },
       vocalContourVisible: { range: true, smooth: true, pitch: true },
       metricsHoverTime: null,
       trackTier: null,
@@ -5036,9 +5036,10 @@
 
         if (def.kind === "drum_pattern") {
           [
-            { id: "A", label: "Beat A", color: "#fb923c", title: "Toggle Beat A (lowest/punchiest sound group)" },
-            { id: "B", label: "Beat B", color: "#38bdf8", title: "Toggle Beat B (mid crack sound group)" },
-            { id: "C", label: "Beat C", color: "#34d399", title: "Toggle Beat C (bright/high sound group)" },
+            { id: "A", label: "Beat A", color: "#fb923c", title: "Toggle Beat A (lowest sound group)" },
+            { id: "B", label: "Beat B", color: "#38bdf8", title: "Toggle Beat B (middle sound group)" },
+            { id: "C", label: "Beat C", color: "#34d399", title: "Toggle Beat C (highest sound group)" },
+            { id: "U", label: "Other", color: "#94a3b8", title: "Toggle ungrouped hits (detected hits that don't fit cleanly into A/B/C)" },
           ].forEach((grp) => {
             const pill = document.createElement("button");
             pill.type = "button";
@@ -5060,9 +5061,9 @@
 
         if (def.kind === "vocal_contour") {
           [
-            { key: "range", label: "Range", color: "#38bdf8", title: "Melodic Range (how wide up-and-down the vocal moves, 2–11 semitones)" },
-            { key: "smooth", label: "Wave", color: "#34d399", title: "Smooth Wave Motion (how smoothly connected the melody moves)" },
-            { key: "pitch", label: "Pitch", color: "#f472b6", title: "Pitch Height (how high the singing sits on average, A#3–F#4)" },
+            { key: "range", label: "Vocal Range", color: "#38bdf8", title: "Vocal Range (how wide high-to-low the singing moves in a 4s window, 2–11 semitones)" },
+            { key: "smooth", label: "Connected Notes", color: "#34d399", title: "Connected Notes (% of singing moving smoothly step-by-step instead of staying flat or jumping wildly)" },
+            { key: "pitch", label: "Vocal Pitch", color: "#f472b6", title: "Vocal Pitch (average singing height from E3 to B4)" },
           ].forEach((s) => {
             const pill = document.createElement("button");
             pill.type = "button";
@@ -5405,16 +5406,12 @@
         const dp = state.features && state.features.drum_patterns;
         const curTime = el.audio.currentTime || 0;
         if (dp && Array.isArray(dp.hits) && dp.hits.length > 0) {
-          const grpSummary = (dp.groups || [])
-            .map((g) => `${g.id}: ${g.count} (${g.tag})`)
-            .join(" · ");
-          const bpmStr = dp.approx_bpm ? ` · ~${Math.round(dp.approx_bpm)} hits/min` : "";
-          if (drumPatMeta) drumPatMeta.textContent = `${grpSummary}${bpmStr}`;
+          if (drumPatMeta) drumPatMeta.textContent = "";
           if (drumLivePill) {
             const near = findNearestDrumPatternHit(curTime, 0.095);
             if (near) {
-              const col = DRUM_GROUP_STYLE[near.g] ? DRUM_GROUP_STYLE[near.g].color : "#fb923c";
-              drumLivePill.textContent = `Beat ${near.g}`;
+              const col = DRUM_GROUP_STYLE[near.g] ? DRUM_GROUP_STYLE[near.g].color : "#94a3b8";
+              drumLivePill.textContent = near.g === "U" ? "Hit" : `Beat ${near.g}`;
               drumLivePill.classList.add("hit");
               drumLivePill.style.background = col;
               drumLivePill.style.borderColor = col;
@@ -5476,7 +5473,10 @@
             const rStr = pt.range != null ? `${Math.round(pt.range * 100)} (${pt.range_st}st)` : "—";
             const sStr = pt.smooth != null ? `${Math.round(pt.smooth * 100)} (${pt.smooth_pct}%)` : "—";
             const pStr = pt.pitch != null ? `${Math.round(pt.pitch * 100)} (${pt.note})` : "—";
-            vcMeta.textContent = `Now: Range ${rStr} · Wave ${sStr} · Pitch ${pStr}`;
+            vcMeta.textContent = `Now: Vocal Range ${rStr} · Connected Notes ${sStr} · Vocal Pitch ${pStr}`;
+          } else if (pt && pt.bg) {
+            const snrStr = pt.snr_db != null ? ` (${pt.snr_db >= 0 ? "+" : ""}${pt.snr_db} dB vs backing)` : "";
+            vcMeta.textContent = `Background / buried vocal${snrStr}`;
           } else {
             vcMeta.textContent = "Instrumental / pause";
           }
@@ -5525,9 +5525,9 @@
     }
 
     const VOCAL_CONTOUR_SERIES = [
-      { key: "range", label: "Range", color: "#38bdf8" },
-      { key: "smooth", label: "Wave", color: "#34d399" },
-      { key: "pitch", label: "Pitch", color: "#f472b6" },
+      { key: "range", label: "Vocal Range", color: "#38bdf8" },
+      { key: "smooth", label: "Connected Notes", color: "#34d399" },
+      { key: "pitch", label: "Vocal Pitch", color: "#f472b6" },
     ];
 
     function getVocalContourPointAtTime(sec) {
@@ -5656,6 +5656,7 @@
       A: { color: "#fb923c", heightFrac: 0.80, label: "Beat A" },
       B: { color: "#38bdf8", heightFrac: 0.56, label: "Beat B" },
       C: { color: "#34d399", heightFrac: 0.34, label: "Beat C" },
+      U: { color: "#94a3b8", heightFrac: 0.46, label: "Hit" },
     };
 
     function findNearestDrumPatternHit(sec, maxDistS = 0.095) {
@@ -5777,8 +5778,8 @@
         ctx.arc(x, topY, isCurrent ? 4.4 : 3.0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Letter label when spaced cleanly
-        if (isCurrent || (x - lastLabelX) >= 14) {
+        // Letter label when spaced cleanly (skip clutter letter for grey ungrouped hits)
+        if (hit.g !== "U" && (isCurrent || (x - lastLabelX) >= 14)) {
           ctx.fillStyle = isCurrent ? "#ffffff" : st.color;
           ctx.globalAlpha = isCurrent ? 1.0 : (played ? 0.92 : 0.60);
           ctx.fillText(hit.g, x, Math.max(10, topY - 4));
@@ -7341,11 +7342,9 @@
           } else if (lid === "drums:pattern") {
             const near = findNearestDrumPatternHit(t, 0.25);
             if (near) {
-              const dp = state.features && state.features.drum_patterns;
-              const grp = dp && Array.isArray(dp.groups) ? dp.groups.find((g) => g.id === near.g) : null;
-              const tagStr = grp && grp.tag ? ` (${grp.tag})` : "";
               const dbStr = Number(near.db) >= 0 ? `+${Number(near.db).toFixed(1)}` : Number(near.db).toFixed(1);
-              label += ` · Beat ${near.g}${tagStr} · ${dbStr} dB vs mix`;
+              const nameStr = near.g === "U" ? "Ungrouped hit" : `Beat ${near.g}`;
+              label += ` · ${nameStr} · ${dbStr} dB vs mix`;
             } else {
               label += " · no hit nearby";
             }
@@ -7354,15 +7353,18 @@
             if (pt && pt.v) {
               const parts = [fmtTime(t, true)];
               if (state.vocalContourVisible.range !== false && pt.range != null) {
-                parts.push(`Range ${Math.round(pt.range * 100)} (${pt.range_st}st)`);
+                parts.push(`Vocal Range ${Math.round(pt.range * 100)} (${pt.range_st}st)`);
               }
               if (state.vocalContourVisible.smooth !== false && pt.smooth != null) {
-                parts.push(`Wave ${Math.round(pt.smooth * 100)} (${pt.smooth_pct}%)`);
+                parts.push(`Connected Notes ${Math.round(pt.smooth * 100)} (${pt.smooth_pct}%)`);
               }
               if (state.vocalContourVisible.pitch !== false && pt.pitch != null) {
-                parts.push(`Pitch ${Math.round(pt.pitch * 100)} (${pt.note})`);
+                parts.push(`Vocal Pitch ${Math.round(pt.pitch * 100)} (${pt.note})`);
               }
               label = parts.join(" · ");
+            } else if (pt && pt.bg) {
+              const snrStr = pt.snr_db != null ? ` (${pt.snr_db >= 0 ? "+" : ""}${pt.snr_db} dB vs backing)` : "";
+              label += ` · background / buried vocal${snrStr}`;
             } else {
               label += " · instrumental / pause";
             }

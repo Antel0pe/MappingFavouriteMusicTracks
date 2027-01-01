@@ -1596,9 +1596,9 @@ def ensure_section_metrics(
     return payload
 
 
-DRUM_PATTERN_METHOD = "drum_combo_abc_v2"
+DRUM_PATTERN_METHOD = "drum_combo_abc_v3"
 CHORD_FLOW_METHOD = "nondrum_chord_flow_v1"
-VOCAL_CONTOUR_METHOD = "vocal_contour_v1"
+VOCAL_CONTOUR_METHOD = "vocal_contour_v3"
 _PITCH_CLASS_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 _FIFTHS_ORDER = (0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5)
 
@@ -1660,7 +1660,7 @@ def _extract_drum_patterns(
         rms = np.sqrt((cs[i1] - cs[i0]) / denom + 1e-12)
         return (20.0 * np.log10(rms / 0.1 + 1e-6)).astype(np.float64)
 
-    drum_db = _rms_db(drums, 0.025)
+    drum_db = _rms_db(drums, 0.015)
     nd_db = _rms_db(nd, 0.100)
 
     c0 = int(0.05 * n_frames)
@@ -1668,46 +1668,46 @@ def _extract_drum_patterns(
     if float(np.percentile(drum_db[c0:c1], 95)) < -28.0:
         return empty
 
-    # 3 separate frequency-band positive log-spectral fluxes so fast lighter high-hat/percussion
-    # hits are not drowned out by loud kicks/snares (free-floating 1/16th-note resolution)
-    band_defs = (
-        (freqs >= 40.0) & (freqs < 200.0),
-        (freqs >= 200.0) & (freqs < 2500.0),
-        (freqs >= 2500.0) & (freqs <= 7500.0),
-    )
-    active_fluxes: list[np.ndarray] = []
-    for b_mask in band_defs:
-        if not np.any(b_mask):
-            continue
-        lmag_b = np.log1p(10.0 * mag[b_mask, :])
-        fl_b = np.zeros(n_frames, dtype=np.float64)
-        if n_frames > 1:
-            fl_b[1:] = np.mean(np.maximum(lmag_b[:, 1:] - lmag_b[:, :-1], 0.0), axis=0)
-        p90_b = float(np.percentile(fl_b[c0:c1], 90))
-        if p90_b < 0.025:
-            continue
-        scale_b = max(0.04, float(np.percentile(fl_b[c0:c1], 85)))
-        active_fluxes.append(fl_b / scale_b)
+    # 12 log-spaced perceptual frequency bands (40–7500 Hz) calibrated to dB relative to
+    # active mix RMS (0.1 -> 0 dB). Checking attack jump in the BEST band equally catches
+    # narrow-band claps, snaps, rimshots, woodblocks, hi-hats, and deep 808 kicks.
+    pwr = (mag.astype(np.float64)) ** 2
+    tot_stft_p = pwr.sum(axis=0)
+    cal = (float(np.mean(drums.astype(np.float64) ** 2)) + 1e-12) / (float(np.mean(tot_stft_p)) + 1e-12)
+    pwr_cal = pwr * cal
 
-    if not active_fluxes:
-        return empty
-    flux = np.max(np.vstack(active_fluxes), axis=0)
+    det_edges = np.geomspace(40.0, 7500.0, 13)
+    band_db = np.zeros((12, n_frames), dtype=np.float64)
+    for bi in range(12):
+        bm = (freqs >= det_edges[bi]) & (freqs < det_edges[bi + 1])
+        if not np.any(bm):
+            bm = np.zeros(len(freqs), dtype=bool)
+            bm[int(np.argmin(np.abs(freqs - math.sqrt(float(det_edges[bi] * det_edges[bi + 1])))))] = True
+        bp = pwr_cal[bm].sum(axis=0)
+        band_db[bi] = 10.0 * np.log10(bp / (0.1 ** 2) + 1e-8)
 
-    raw_peaks, _ = find_peaks(flux, distance=8, prominence=0.18, height=0.28)
+    prev_min = np.empty_like(band_db)
+    for k in range(n_frames):
+        pa = max(0, k - 3)  # 30 ms prior
+        prev_min[:, k] = band_db[:, pa:k].min(axis=1) if k > pa else band_db[:, k]
+    atk_db = np.maximum(0.0, band_db - prev_min)
+    band_aud = (band_db >= -36.0) & (band_db >= (nd_db[None, :] - 24.0))
+    best_atk = np.where(band_aud, atk_db, 0.0).max(axis=0)
 
-    # Filter out silent floor and pure non-transient vocal bleed
+    # Local 0.8s baseline subtraction keeps quiet-verse percussion visible while rejecting steady noise
+    loc_med = median_filter(best_atk, size=81, mode="nearest")
+    onset_curve = np.maximum(0.0, best_atk - loc_med)
+
+    raw_peaks, _ = find_peaks(onset_curve, distance=9, height=5.5, prominence=3.5)
+
+    # Physical audibility check: hit must be genuinely audible above floor & simultaneous non-drum mix
     kept_peaks: list[int] = []
     rel_dbs: list[float] = []
     for p in raw_peaks:
         pi = int(p)
         d_val = float(drum_db[pi])
-        if d_val < -28.0:
-            continue
-        pa = max(0, pi - 3)
-        pre_min = float(np.min(drum_db[pa:pi])) if pi > pa else d_val
-        sharpness_db = d_val - pre_min
         rel_db = d_val - float(nd_db[pi])
-        if sharpness_db >= 2.0 or rel_db >= -14.0:
+        if d_val >= -26.0 and rel_db >= -18.0:
             kept_peaks.append(pi)
             rel_dbs.append(rel_db)
 
@@ -1737,13 +1737,14 @@ def _extract_drum_patterns(
         b16 = np.log1p(20.0 * raw_b)
         fps[idx] = b16 / (float(np.linalg.norm(b16)) + 1e-9)
 
-    # Mean-center fingerprints so combo sounds contrast sharply, then pick k=1/2/3 adaptively
+    # Mean-center fingerprints so combo sounds contrast sharply, then pick k=1/2/3 adaptively.
+    # Always emit EVERY detected hit — ungrouped or outlier hits get grey group "U".
+    fc = fps - fps.mean(axis=0, keepdims=True)
+    fc = fc / (np.linalg.norm(fc, axis=1, keepdims=True) + 1e-9)
     if n_hits < 6:
         raw_labels = np.zeros(n_hits, dtype=np.int32)
         k_chosen = 1
     else:
-        fc = fps - fps.mean(axis=0, keepdims=True)
-        fc = fc / (np.linalg.norm(fc, axis=1, keepdims=True) + 1e-9)
         sim_mat = fc @ fc.T
         eye = np.eye(n_hits, dtype=bool)
         min_cluster = max(3, int(0.06 * n_hits))
@@ -1774,33 +1775,68 @@ def _extract_drum_patterns(
             raw_labels = np.zeros(n_hits, dtype=np.int32)
             k_chosen = 1
 
-    # Order groups from lowest to highest median center_hz: A = low punch, B = mid crack, C = high/bright
-    group_order = sorted(
-        range(k_chosen),
-        key=lambda c: float(np.median(centers_hz[raw_labels == c])) if np.any(raw_labels == c) else 0.0,
-    )
-    id_letters = ("A", "B", "C")
-    remap = {c: id_letters[i] for i, c in enumerate(group_order)}
+    def _fmt_hz(hz: float) -> str:
+        if hz >= 1000.0:
+            return f"{hz / 1000.0:.1f} kHz"
+        return f"{int(round(hz))} Hz"
 
-    def _tag_for_hz(hz: float) -> str:
-        if hz < 450.0:
-            return "Low punch"
-        if hz <= 1800.0:
-            return "Mid crack"
-        return "High / bright"
-
-    groups_out: list[dict[str, object]] = []
     rel_arr = np.array(rel_dbs, dtype=np.float64)
-    for i, c in enumerate(group_order):
-        mask_c = raw_labels == c
-        med_hz = float(np.median(centers_hz[mask_c]))
+    hit_g_codes: list[str] = ["U"] * n_hits
+    groups_out: list[dict[str, object]] = []
+
+    if k_chosen == 1:
+        med_hz_all = float(np.median(centers_hz))
         groups_out.append({
-            "id": id_letters[i],
-            "tag": _tag_for_hz(med_hz),
-            "count": int(np.sum(mask_c)),
-            "mean_db": round(float(np.mean(rel_arr[mask_c])), 1),
-            "center_hz": int(round(med_hz)),
+            "id": "U",
+            "tag": f"Ungrouped · {_fmt_hz(med_hz_all)}",
+            "count": n_hits,
+            "mean_db": round(float(np.mean(rel_arr)), 1),
+            "center_hz": int(round(med_hz_all)),
         })
+    else:
+        # Order groups from lowest to highest median center_hz so tags are always unique
+        group_order = sorted(
+            range(k_chosen),
+            key=lambda c: float(np.median(centers_hz[raw_labels == c])) if np.any(raw_labels == c) else 0.0,
+        )
+        id_letters = ("A", "B", "C")
+        rank_names = ("Lowest", "Mid", "Highest") if k_chosen == 3 else ("Lower", "Higher")
+        centroids: dict[int, np.ndarray] = {}
+        for c in group_order:
+            mc = raw_labels == c
+            ctr = fc[mc].mean(axis=0)
+            centroids[c] = ctr / (float(np.linalg.norm(ctr)) + 1e-9)
+
+        remap = {c: id_letters[i] for i, c in enumerate(group_order)}
+        for idx in range(n_hits):
+            c = int(raw_labels[idx])
+            cos_to_ctr = float(np.dot(fc[idx], centroids[c]))
+            hit_g_codes[idx] = remap[c] if cos_to_ctr >= 0.10 else "U"
+
+        for i, c in enumerate(group_order):
+            gid = id_letters[i]
+            g_idxs = [idx for idx in range(n_hits) if hit_g_codes[idx] == gid]
+            if not g_idxs:
+                continue
+            med_hz = float(np.median(centers_hz[g_idxs]))
+            groups_out.append({
+                "id": gid,
+                "tag": f"{rank_names[i]} · {_fmt_hz(med_hz)}",
+                "count": len(g_idxs),
+                "mean_db": round(float(np.mean(rel_arr[g_idxs])), 1),
+                "center_hz": int(round(med_hz)),
+            })
+
+        u_idxs = [idx for idx in range(n_hits) if hit_g_codes[idx] == "U"]
+        if u_idxs:
+            med_hz_u = float(np.median(centers_hz[u_idxs]))
+            groups_out.append({
+                "id": "U",
+                "tag": f"Ungrouped · {_fmt_hz(med_hz_u)}",
+                "count": len(u_idxs),
+                "mean_db": round(float(np.mean(rel_arr[u_idxs])), 1),
+                "center_hz": int(round(med_hz_u)),
+            })
 
     hits_out: list[dict[str, object]] = []
     hit_times: list[float] = []
@@ -1811,7 +1847,7 @@ def _extract_drum_patterns(
         v_norm = float(np.clip(0.20 + 0.80 * ((r_db - (-18.0)) / (4.0 - (-18.0))), 0.20, 1.00))
         hits_out.append({
             "t": round(t_s, 3),
-            "g": remap[int(raw_labels[idx])],
+            "g": hit_g_codes[idx],
             "v": round(v_norm, 2),
             "db": round(r_db, 1),
         })
@@ -2059,11 +2095,15 @@ def ensure_chord_flow(
 def _extract_vocal_contour(
     vocal_pitch: dict,
     duration_s: float,
+    vocals_mono: np.ndarray | None = None,
+    instrumental_mono: np.ndarray | None = None,
+    sample_rate: int = 16000,
     win_s: float = 4.0,
     step_s: float = 1.0,
 ) -> dict[str, object]:
-    """Compute sliding-window Melodic Range, Smooth Wave Motion, and Pitch Height
-    directly from cached CREPE vocal_pitch (zero audio decoding).
+    """Compute sliding-window Vocal Range, Connected Notes, and Vocal Pitch
+    from cached CREPE vocal_pitch, gated by a lyrics-independent foreground
+    vocal prominence check (250–3500 Hz SNR + overall level vs backing).
     """
     hop_s = float(vocal_pitch.get("hop_s", 0.025))
     midi_raw = np.array(
@@ -2095,6 +2135,54 @@ def _extract_vocal_contour(
             sm[i:j] = median_filter(midi_raw[i:j], size=5, mode="nearest")
         i = j
 
+    # Optional foreground vocal prominence envelopes on a shared 50 Hz (20 ms) grid
+    has_audio = (
+        vocals_mono is not None
+        and instrumental_mono is not None
+        and min(len(vocals_mono), len(instrumental_mono)) >= sample_rate
+    )
+    p_voc_mid: np.ndarray | None = None
+    p_inst_mid: np.ndarray | None = None
+    voc_rms_50: np.ndarray | None = None
+    inst_rms_50: np.ndarray | None = None
+    voiced_50: np.ndarray | None = None
+    fps_50 = 50.0
+    n_50 = 0
+    if has_audio:
+        assert vocals_mono is not None and instrumental_mono is not None
+        na = min(len(vocals_mono), len(instrumental_mono))
+        vm_sig = np.asarray(vocals_mono[:na], dtype=np.float32)
+        im_sig = np.asarray(instrumental_mono[:na], dtype=np.float32)
+        mix_sig = vm_sig + im_sig
+        gain = _normalize_active_mix_gain(mix_sig, sr=sample_rate)
+        vm_sig = vm_sig * gain
+        im_sig = im_sig * gain
+
+        nperseg = 1024
+        hop_50 = max(1, int(round(sample_rate / fps_50)))  # 320 samples = 20 ms
+        noverlap = nperseg - hop_50  # 704
+        freqs, _, Zv = stft(vm_sig, fs=sample_rate, window="hann", nperseg=nperseg, noverlap=noverlap, boundary="zeros", padded=True)
+        _, _, Zi = stft(im_sig, fs=sample_rate, window="hann", nperseg=nperseg, noverlap=noverlap, boundary="zeros", padded=True)
+        n_50 = min(Zv.shape[1], Zi.shape[1])
+        bm = (freqs >= 250.0) & (freqs <= 3500.0)
+        p_voc_mid = np.sum(np.abs(Zv[bm, :n_50]) ** 2, axis=0).astype(np.float64)
+        p_inst_mid = np.sum(np.abs(Zi[bm, :n_50]) ** 2, axis=0).astype(np.float64)
+
+        def _env50(sig: np.ndarray) -> np.ndarray:
+            win = max(1, int(round(0.040 * sample_rate)))  # 40 ms
+            hw = win // 2
+            cs = np.concatenate([[0.0], np.cumsum(sig.astype(np.float64) ** 2)])
+            ctrs = np.arange(n_50, dtype=np.int64) * hop_50
+            a = np.clip(ctrs - hw, 0, len(sig))
+            b = np.clip(ctrs + hw, 0, len(sig))
+            return np.sqrt((cs[b] - cs[a]) / np.maximum(1, b - a) + 1e-12)
+
+        voc_rms_50 = _env50(vm_sig)
+        inst_rms_50 = _env50(im_sig)
+        t_50 = np.arange(n_50, dtype=np.float64) / fps_50
+        t_vp = np.arange(n, dtype=np.float64) * hop_s
+        voiced_50 = np.interp(t_50, t_vp, fin.astype(np.float64)) >= 0.5
+
     dur = float(duration_s) if duration_s and duration_s > 0 else float(n * hop_s)
     half_w = 0.5 * win_s
     step250 = max(1, int(round(0.250 / hop_s)))  # 10 frames @ 40 Hz
@@ -2108,6 +2196,40 @@ def _extract_vocal_contour(
         seg = sm[i0:i1]
         sfin = np.isfinite(seg)
         if int(np.sum(sfin)) >= min_voiced_frames:
+            is_bg = False
+            snr_db_val: float | None = None
+            if has_audio and p_voc_mid is not None and p_inst_mid is not None and voc_rms_50 is not None and inst_rms_50 is not None:
+                f0 = max(0, int(round((t - half_w) * fps_50)))
+                f1 = min(n_50, int(round((t + half_w) * fps_50)))
+                if f1 - f0 >= 10:
+                    # Evaluate across the WHOLE 4s window so a brief distorted chop poking out
+                    # for 0.5s inside a buried instrumental drop doesn't fake a foreground vocal
+                    snr_mid_db = float(10.0 * math.log10((float(np.mean(p_voc_mid[f0:f1])) + 1e-12) / (float(np.mean(p_inst_mid[f0:f1])) + 1e-12)))
+                    v_rms = float(np.sqrt(np.mean(voc_rms_50[f0:f1] ** 2) + 1e-12))
+                    i_rms = float(np.sqrt(np.mean(inst_rms_50[f0:f1] ** 2) + 1e-12))
+                    tot_diff_db = float(20.0 * math.log10((v_rms + 1e-6) / (i_rms + 1e-6)))
+                    voc_abs_db = float(20.0 * math.log10(v_rms / 0.1 + 1e-6))
+                    snr_db_val = round(snr_mid_db, 1)
+                    if not (snr_mid_db >= -3.5 and tot_diff_db >= -16.0 and voc_abs_db >= -28.0):
+                        is_bg = True
+
+            if is_bg:
+                points.append({
+                    "t": round(t, 2),
+                    "v": 0,
+                    "bg": 1,
+                    "snr_db": snr_db_val,
+                    "range": None,
+                    "range_st": None,
+                    "smooth": None,
+                    "smooth_pct": None,
+                    "pitch": None,
+                    "note": None,
+                    "midi": None,
+                })
+                t += step_s
+                continue
+
             vals = seg[sfin]
             range_st = float(np.percentile(vals, 90) - np.percentile(vals, 10))
             range_score = float(np.clip((range_st - 2.0) / (11.0 - 2.0), 0.0, 1.0))
@@ -2126,11 +2248,14 @@ def _extract_vocal_contour(
                 smooth_score = float("nan")
 
             med_midi = float(np.median(vals))
-            pitch_score = float(np.clip((med_midi - 58.0) / (66.0 - 58.0), 0.0, 1.0))
+            # Widened visual ruler E3 (52) -> B4 (71) so lower/male & bright voices don't clip flat
+            pitch_score = float(np.clip((med_midi - 52.0) / (71.0 - 52.0), 0.0, 1.0))
 
             points.append({
                 "t": round(t, 2),
                 "v": 1,
+                "bg": 0,
+                "snr_db": snr_db_val,
                 "range": round(range_score, 3),
                 "range_st": round(range_st, 1),
                 "smooth": round(smooth_score, 3) if math.isfinite(smooth_score) else None,
@@ -2143,6 +2268,8 @@ def _extract_vocal_contour(
             points.append({
                 "t": round(t, 2),
                 "v": 0,
+                "bg": 0,
+                "snr_db": None,
                 "range": None,
                 "range_st": None,
                 "smooth": None,
@@ -2163,9 +2290,10 @@ def _extract_vocal_contour(
 
 def ensure_vocal_contour(
     track_id: str,
+    stems_dir: Path = DEFAULT_STEMS_DIR,
     features_dir: Path = DEFAULT_FEATURES_DIR,
 ) -> dict | None:
-    """Compute and cache vocal contour curves (Range, Smooth Wave, Pitch) if missing."""
+    """Compute and cache vocal contour curves (Vocal Range, Connected Notes, Pitch) if missing."""
     existing = load_track_features(track_id, features_dir)
     if not existing:
         return None
@@ -2175,8 +2303,26 @@ def ensure_vocal_contour(
     vp = existing.get("vocal_pitch")
     if not isinstance(vp, dict):
         return existing
+
+    vocals_mono: np.ndarray | None = None
+    instrumental_mono: np.ndarray | None = None
+    stems = get_stem_paths(track_id, stems_dir)
+    sr = 16000
+    if (
+        stems["vocals"].exists() and stems["vocals"].stat().st_size > 0
+        and stems["instrumental"].exists() and stems["instrumental"].stat().st_size > 0
+    ):
+        vocals_mono = _decode_audio_mono(stems["vocals"], sample_rate=sr)
+        instrumental_mono = _decode_audio_mono(stems["instrumental"], sample_rate=sr)
+
     dur_s = float(existing.get("duration_s") or 0.0)
-    vocal_contour = _extract_vocal_contour(vp, duration_s=dur_s)
+    vocal_contour = _extract_vocal_contour(
+        vp,
+        duration_s=dur_s,
+        vocals_mono=vocals_mono,
+        instrumental_mono=instrumental_mono,
+        sample_rate=sr,
+    )
     payload = {**existing, "vocal_contour": vocal_contour}
     _save_features_payload(payload, track_id, features_dir)
     return payload
