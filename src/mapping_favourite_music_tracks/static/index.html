@@ -1224,7 +1224,36 @@
     .lane-body.kind-annotations { height: 54px; }
     .lane-body.kind-rating { height: 86px; }
     .lane-body.kind-section_metrics { height: 118px; }
-    .lane-body.kind-structure { height: 48px; }
+    .lane-body.kind-drum_pattern { height: 86px; }
+    .lane-body.kind-chord_flow { height: 78px; }
+    .lane-body.kind-vocal_contour { height: 116px; }
+
+    .drum-live-pill, .chord-live-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      min-width: 50px;
+      justify-content: center;
+      transition: background 0.08s, color 0.08s, border-color 0.08s, box-shadow 0.08s;
+    }
+
+    .drum-live-pill.hit {
+      color: #0d1117;
+      box-shadow: 0 0 10px rgba(255, 255, 255, 0.28);
+    }
+
+    .chord-live-pill.shift {
+      color: #f8fafc;
+      border-color: rgba(255, 255, 255, 0.65);
+      background: rgba(52, 211, 153, 0.35);
+    }
 
     .lane-canvas {
       display: block;
@@ -2716,28 +2745,6 @@
         requiresBeats: true,
         dotColor: "#38bdf8",
       },
-      "full:structure_allin1": {
-        id: "full:structure_allin1",
-        source: "full",
-        view: "structure_allin1",
-        viewLabel: "Structure · 1. All-In-One",
-        title: "Structure · 1. All-In-One (Pretrained)",
-        kind: "structure",
-        structureKey: "allin1",
-        requiresStems: false,
-        dotColor: "#a78bfa",
-      },
-      "full:structure_hybrid": {
-        id: "full:structure_hybrid",
-        source: "full",
-        view: "structure_hybrid",
-        viewLabel: "Structure · 2. Audio + Lyrics Hybrid",
-        title: "Structure · 2. Audio + Lyrics Hybrid",
-        kind: "structure",
-        structureKey: "hybrid",
-        requiresStems: false,
-        dotColor: "#2dd4bf",
-      },
       "vocals:loudness": {
         id: "vocals:loudness",
         source: "vocals",
@@ -2759,6 +2766,18 @@
         viewLabel: "Pitch (Neural)",
         title: "Vocals · Pitch (Neural)",
         kind: "pitch",
+        requiresStems: true,
+        requiredStem: "vocals",
+        soloSource: "vocals",
+        dotColor: "#f472b6",
+      },
+      "vocals:contour": {
+        id: "vocals:contour",
+        source: "vocals",
+        view: "contour",
+        viewLabel: "Contour (Range · Wave · Pitch)",
+        title: "Vocals · Contour (Range · Wave · Pitch)",
+        kind: "vocal_contour",
         requiresStems: true,
         requiredStem: "vocals",
         soloSource: "vocals",
@@ -2791,6 +2810,30 @@
         dotColor: "#fb923c",
         playedColor: "#fb923c",
         unplayedColor: "#4d2b15",
+      },
+      "drums:pattern": {
+        id: "drums:pattern",
+        source: "drums",
+        view: "pattern",
+        viewLabel: "Rhythm Pattern (A / B / C)",
+        title: "Drums · Rhythm Pattern (A / B / C)",
+        kind: "drum_pattern",
+        requiresStems: true,
+        requiredStem: "drums",
+        soloSource: "drums",
+        dotColor: "#fb923c",
+      },
+      "instrumental:chords": {
+        id: "instrumental:chords",
+        source: "instrumental",
+        view: "chords",
+        viewLabel: "Chords & Changes",
+        title: "Non-Drum · Chords & Changes",
+        kind: "chord_flow",
+        requiresStems: true,
+        requiredStem: "instrumental",
+        soloSource: "instrumental",
+        dotColor: "#34d399",
       },
       "bass:loudness": {
         id: "bass:loudness",
@@ -2931,13 +2974,14 @@
 
     const DEFAULT_LANES = [
       "full:loudness",
-      "full:structure_allin1",
-      "full:structure_hybrid",
+      "drums:pattern",
+      "vocals:contour",
+      "instrumental:chords",
       "annotations:marks",
       "annotations:rating",
       "full:section_metrics",
     ];
-    const STORAGE_KEY_LANES = "mfmt_lanes_v7";
+    const STORAGE_KEY_LANES = "mfmt_lanes_v9";
     const STORAGE_KEY_PITCH_FLOOR = "mfmt_pitch_floor_hz_v1";
     const STORAGE_KEY_INST_PITCH_FLOOR = "mfmt_inst_pitch_floor_hz_v1";
     const STORAGE_KEY_VOCAL_ENERGY_FLOOR = "mfmt_vocal_energy_floor_db_v1";
@@ -3042,6 +3086,8 @@
         vocal_pace: true,
         vocal_clarity: true,
       },
+      drumPatternVisible: { A: true, B: true, C: true },
+      vocalContourVisible: { range: true, smooth: true, pitch: true },
       metricsHoverTime: null,
       trackTier: null,
       predictedTier: null,
@@ -4903,6 +4949,8 @@
           <span class="lane-dot" style="background:${def.dotColor}"></span>
           <span class="lane-title">${escapeHtml(def.title)}</span>
           ${def.kind === "beats" ? `<span class="beat-pulse-dot" data-beat-pulse="true" title="Live beat pulse"></span>` : ""}
+          ${def.kind === "drum_pattern" ? `<span class="drum-live-pill" data-drum-live="true" title="Drum sound happening right now">—</span>` : ""}
+          ${def.kind === "chord_flow" ? `<span class="chord-live-pill" data-chord-live="true" title="Active notes & chord shifts">—</span>` : ""}
           <span class="lane-meta" data-meta-for="${laneId}"></span>
         `;
 
@@ -4986,6 +5034,54 @@
           actions.appendChild(resetBtn);
         }
 
+        if (def.kind === "drum_pattern") {
+          [
+            { id: "A", label: "Beat A", color: "#fb923c", title: "Toggle Beat A (lowest/punchiest sound group)" },
+            { id: "B", label: "Beat B", color: "#38bdf8", title: "Toggle Beat B (mid crack sound group)" },
+            { id: "C", label: "Beat C", color: "#34d399", title: "Toggle Beat C (bright/high sound group)" },
+          ].forEach((grp) => {
+            const pill = document.createElement("button");
+            pill.type = "button";
+            const isOn = state.drumPatternVisible[grp.id] !== false;
+            pill.className = `metric-legend-pill ${isOn ? "active" : ""}`;
+            pill.style.setProperty("--metric-color", grp.color);
+            pill.title = grp.title;
+            pill.innerHTML = `<span class="metric-legend-swatch"></span><span>${grp.label}</span>`;
+            pill.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              pill.blur();
+              state.drumPatternVisible[grp.id] = !(state.drumPatternVisible[grp.id] !== false);
+              pill.classList.toggle("active", state.drumPatternVisible[grp.id]);
+              drawAllCanvases();
+            });
+            actions.appendChild(pill);
+          });
+        }
+
+        if (def.kind === "vocal_contour") {
+          [
+            { key: "range", label: "Range", color: "#38bdf8", title: "Melodic Range (how wide up-and-down the vocal moves, 2–11 semitones)" },
+            { key: "smooth", label: "Wave", color: "#34d399", title: "Smooth Wave Motion (how smoothly connected the melody moves)" },
+            { key: "pitch", label: "Pitch", color: "#f472b6", title: "Pitch Height (how high the singing sits on average, A#3–F#4)" },
+          ].forEach((s) => {
+            const pill = document.createElement("button");
+            pill.type = "button";
+            const isOn = state.vocalContourVisible[s.key] !== false;
+            pill.className = `metric-legend-pill ${isOn ? "active" : ""}`;
+            pill.style.setProperty("--metric-color", s.color);
+            pill.title = `${s.title} — click to toggle`;
+            pill.innerHTML = `<span class="metric-legend-swatch"></span><span>${s.label}</span>`;
+            pill.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              pill.blur();
+              state.vocalContourVisible[s.key] = !(state.vocalContourVisible[s.key] !== false);
+              pill.classList.toggle("active", state.vocalContourVisible[s.key]);
+              drawAllCanvases();
+            });
+            actions.appendChild(pill);
+          });
+        }
+
         if (def.kind === "section_metrics") {
           SECTION_METRIC_SERIES.forEach((series) => {
             const pill = document.createElement("button");
@@ -5038,7 +5134,7 @@
         body.className = `lane-body kind-${def.kind}`;
         body.dataset.laneId = laneId;
 
-        if (def.kind === "waveform" || def.kind === "pitch" || def.kind === "beats" || def.kind === "alt_tab" || def.kind === "rating" || def.kind === "section_metrics" || def.kind === "structure") {
+        if (def.kind === "waveform" || def.kind === "pitch" || def.kind === "beats" || def.kind === "alt_tab" || def.kind === "rating" || def.kind === "section_metrics" || def.kind === "drum_pattern" || def.kind === "chord_flow" || def.kind === "vocal_contour") {
           const canvas = document.createElement("canvas");
           canvas.className = "lane-canvas";
           canvas.dataset.canvasFor = laneId;
@@ -5052,9 +5148,15 @@
                   && state.features
                   && (def.kind === "pitch"
                     ? Boolean(state.features.vocal_pitch)
-                    : def.kind === "section_metrics"
-                      ? Boolean(state.availableStems.includes("vocals") && state.features.vocal_pitch)
-                      : Boolean(state.features.loudness && Array.isArray(state.features.loudness[def.source])))
+                    : def.kind === "vocal_contour"
+                      ? Boolean(state.features.vocal_contour)
+                      : def.kind === "section_metrics"
+                        ? Boolean(state.availableStems.includes("vocals") && state.features.vocal_pitch)
+                        : def.kind === "drum_pattern"
+                          ? Boolean(state.features.drum_patterns)
+                          : def.kind === "chord_flow"
+                            ? Boolean(state.features.chord_flow)
+                            : Boolean(state.features.loudness && Array.isArray(state.features.loudness[def.source])))
                 )
               : Boolean(stemsReady);
 
@@ -5297,25 +5399,91 @@
         }
       }
 
-      ["full:structure_allin1", "full:structure_hybrid"].forEach((laneId) => {
-        const metaEl = el.lanesContainer.querySelector(`[data-meta-for="${laneId}"]`);
-        if (!metaEl) return;
-        const def = LANE_CATALOG[laneId];
-        const segs = getStructureSegments(def.structureKey);
-        if (segs.length === 0) {
-          metaEl.textContent = "Not analyzed yet";
-          metaEl.title = "";
-          return;
-        }
+      const drumPatMeta = el.lanesContainer.querySelector('[data-meta-for="drums:pattern"]');
+      const drumLivePill = el.lanesContainer.querySelector('[data-drum-live="true"]');
+      if (drumPatMeta || drumLivePill) {
+        const dp = state.features && state.features.drum_patterns;
         const curTime = el.audio.currentTime || 0;
-        const active = findStructureSegmentAtTime(def.structureKey, curTime);
-        const chorusCount = segs.filter((s) => s.label === "chorus").length;
-        const nowStr = active ? `Now: ${formatStructureLabel(active.label)} · ` : "";
-        metaEl.textContent = `${nowStr}${chorusCount} chorus${chorusCount === 1 ? "" : "es"} · ${segs.length} sections`;
-        metaEl.title = segs
-          .map((s) => `${formatStructureLabel(s.label)} ${fmtTime(s.start, false)}–${fmtTime(s.end, false)}`)
-          .join(" | ");
-      });
+        if (dp && Array.isArray(dp.hits) && dp.hits.length > 0) {
+          const grpSummary = (dp.groups || [])
+            .map((g) => `${g.id}: ${g.count} (${g.tag})`)
+            .join(" · ");
+          const bpmStr = dp.approx_bpm ? ` · ~${Math.round(dp.approx_bpm)} hits/min` : "";
+          if (drumPatMeta) drumPatMeta.textContent = `${grpSummary}${bpmStr}`;
+          if (drumLivePill) {
+            const near = findNearestDrumPatternHit(curTime, 0.095);
+            if (near) {
+              const col = DRUM_GROUP_STYLE[near.g] ? DRUM_GROUP_STYLE[near.g].color : "#fb923c";
+              drumLivePill.textContent = `Beat ${near.g}`;
+              drumLivePill.classList.add("hit");
+              drumLivePill.style.background = col;
+              drumLivePill.style.borderColor = col;
+            } else {
+              drumLivePill.textContent = "—";
+              drumLivePill.classList.remove("hit");
+              drumLivePill.style.background = "";
+              drumLivePill.style.borderColor = "";
+            }
+          }
+        } else {
+          if (drumPatMeta) drumPatMeta.textContent = dp ? "No audible drum pattern" : "Needs 6 stems";
+          if (drumLivePill) {
+            drumLivePill.textContent = "—";
+            drumLivePill.classList.remove("hit");
+            drumLivePill.style.background = "";
+            drumLivePill.style.borderColor = "";
+          }
+        }
+      }
+
+      const chordMeta = el.lanesContainer.querySelector('[data-meta-for="instrumental:chords"]');
+      const chordLivePill = el.lanesContainer.querySelector('[data-chord-live="true"]');
+      if (chordMeta || chordLivePill) {
+        const cf = state.features && state.features.chord_flow;
+        const curTime = el.audio.currentTime || 0;
+        if (cf && Array.isArray(cf.bins) && cf.bins.length > 0) {
+          const fullPct = Math.round((Number(cf.avg_fullness) || 0) * 100);
+          if (chordMeta) {
+            chordMeta.textContent = `Fullness ${fullPct}% · ${Number(cf.changes_per_min || 0).toFixed(0)} shifts/min`;
+          }
+          if (chordLivePill) {
+            const b = getChordFlowBinAtTime(curTime);
+            const nearShift = isNearChordChange(curTime, 0.25);
+            if (b && b.active) {
+              chordLivePill.textContent = nearShift ? `${b.notes || "Chord"} · Shift!` : (b.notes || `${Math.round(b.full * 100)}%`);
+              chordLivePill.classList.toggle("shift", nearShift);
+            } else {
+              chordLivePill.textContent = "—";
+              chordLivePill.classList.remove("shift");
+            }
+          }
+        } else {
+          if (chordMeta) chordMeta.textContent = cf ? "No backing notes" : "Needs 6 stems";
+          if (chordLivePill) {
+            chordLivePill.textContent = "—";
+            chordLivePill.classList.remove("shift");
+          }
+        }
+      }
+
+      const vcMeta = el.lanesContainer.querySelector('[data-meta-for="vocals:contour"]');
+      if (vcMeta) {
+        const vc = state.features && state.features.vocal_contour;
+        if (vc && Array.isArray(vc.points) && vc.points.length > 0) {
+          const refTime = state.metricsHoverTime !== null ? state.metricsHoverTime : (el.audio.currentTime || 0);
+          const pt = getVocalContourPointAtTime(refTime);
+          if (pt && pt.v) {
+            const rStr = pt.range != null ? `${Math.round(pt.range * 100)} (${pt.range_st}st)` : "—";
+            const sStr = pt.smooth != null ? `${Math.round(pt.smooth * 100)} (${pt.smooth_pct}%)` : "—";
+            const pStr = pt.pitch != null ? `${Math.round(pt.pitch * 100)} (${pt.note})` : "—";
+            vcMeta.textContent = `Now: Range ${rStr} · Wave ${sStr} · Pitch ${pStr}`;
+          } else {
+            vcMeta.textContent = "Instrumental / pause";
+          }
+        } else {
+          vcMeta.textContent = "Needs vocals + pitch";
+        }
+      }
     }
 
     function toggleBeatClick() {
@@ -5346,52 +5514,32 @@
           drawRatingCanvas(canvas);
         } else if (def.kind === "section_metrics") {
           drawSectionMetricsCanvas(canvas);
-        } else if (def.kind === "structure") {
-          drawStructureCanvas(canvas, def);
+        } else if (def.kind === "drum_pattern") {
+          drawDrumPatternCanvas(canvas);
+        } else if (def.kind === "chord_flow") {
+          drawChordFlowCanvas(canvas);
+        } else if (def.kind === "vocal_contour") {
+          drawVocalContourCanvas(canvas);
         }
       });
     }
 
-    /* ---------- Song Structure Lanes (All-In-One vs Audio+Lyrics Hybrid) ---------- */
+    const VOCAL_CONTOUR_SERIES = [
+      { key: "range", label: "Range", color: "#38bdf8" },
+      { key: "smooth", label: "Wave", color: "#34d399" },
+      { key: "pitch", label: "Pitch", color: "#f472b6" },
+    ];
 
-    const STRUCTURE_LABEL_STYLES = {
-      chorus:        { label: "Chorus",   short: "Ch",    fill: "rgba(244, 63, 94, 0.28)",  activeFill: "rgba(244, 63, 94, 0.46)",  border: "#fb7185", text: "#ffe4e6" },
-      "pre-chorus":  { label: "Pre-Ch",   short: "Pre",   fill: "rgba(245, 158, 11, 0.24)", activeFill: "rgba(245, 158, 11, 0.40)", border: "#fbbf24", text: "#fef3c7" },
-      "post-chorus": { label: "Post-Ch",  short: "Post",  fill: "rgba(251, 146, 60, 0.24)", activeFill: "rgba(251, 146, 60, 0.40)", border: "#fb923c", text: "#ffedd5" },
-      verse:         { label: "Verse",    short: "Vrs",   fill: "rgba(56, 189, 248, 0.20)", activeFill: "rgba(56, 189, 248, 0.36)", border: "#38bdf8", text: "#e0f2fe" },
-      bridge:        { label: "Bridge",   short: "Brg",   fill: "rgba(167, 139, 250, 0.24)",activeFill: "rgba(167, 139, 250, 0.40)",border: "#a78bfa", text: "#ede9fe" },
-      intro:         { label: "Intro",    short: "Int",   fill: "rgba(148, 163, 184, 0.18)",activeFill: "rgba(148, 163, 184, 0.32)",border: "#94a3b8", text: "#e2e8f0" },
-      outro:         { label: "Outro",    short: "Out",   fill: "rgba(148, 163, 184, 0.18)",activeFill: "rgba(148, 163, 184, 0.32)",border: "#94a3b8", text: "#e2e8f0" },
-      inst:          { label: "Inst",     short: "Ins",   fill: "rgba(52, 211, 153, 0.20)", activeFill: "rgba(52, 211, 153, 0.36)", border: "#34d399", text: "#d1fae5" },
-      break:         { label: "Break",    short: "Brk",   fill: "rgba(52, 211, 153, 0.16)", activeFill: "rgba(52, 211, 153, 0.30)", border: "#6ee7b7", text: "#d1fae5" },
-      solo:          { label: "Solo",     short: "Sol",   fill: "rgba(52, 211, 153, 0.22)", activeFill: "rgba(52, 211, 153, 0.38)", border: "#34d399", text: "#d1fae5" },
-    };
-
-    function getStructureStyle(label) {
-      const key = String(label || "verse").toLowerCase();
-      return STRUCTURE_LABEL_STYLES[key] || STRUCTURE_LABEL_STYLES.verse;
+    function getVocalContourPointAtTime(sec) {
+      const vc = state.features && state.features.vocal_contour;
+      if (!vc || !Array.isArray(vc.points) || vc.points.length === 0) return null;
+      const pts = vc.points;
+      const step = Number(vc.step_s) || 1.0;
+      const idx = Math.max(0, Math.min(pts.length - 1, Math.round((sec - 0.5 * step) / step)));
+      return pts[idx] || null;
     }
 
-    function formatStructureLabel(label) {
-      return getStructureStyle(label).label;
-    }
-
-    function getStructureSegments(structureKey) {
-      const st = state.features && state.features.structure;
-      const entry = st && st[structureKey];
-      return entry && Array.isArray(entry.segments) ? entry.segments : [];
-    }
-
-    function findStructureSegmentAtTime(structureKey, sec) {
-      const segs = getStructureSegments(structureKey);
-      for (let i = 0; i < segs.length; i++) {
-        const s = segs[i];
-        if (sec >= Number(s.start) && (sec < Number(s.end) || i === segs.length - 1)) return s;
-      }
-      return null;
-    }
-
-    function drawStructureCanvas(canvas, def) {
+    function drawVocalContourCanvas(canvas) {
       const rect = canvas.parentElement.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
       const dpr = window.devicePixelRatio || 1;
@@ -5403,93 +5551,370 @@
       const w = rect.width;
       const h = rect.height;
       const win = getVisibleWindow();
-      ctx.clearRect(0, 0, w, h);
+      const curTime = el.audio.currentTime || 0;
 
-      const segs = getStructureSegments(def.structureKey);
-      if (segs.length === 0 || win.span <= 0) {
-        ctx.font = "500 11px ui-sans-serif, system-ui, -apple-system, sans-serif";
-        ctx.fillStyle = "rgba(148, 163, 184, 0.6)";
+      ctx.clearRect(0, 0, w, h);
+      drawSectionShading(ctx, w, h, win);
+
+      const padTop = 12;
+      const padBottom = 14;
+      const usableH = Math.max(20, h - padTop - padBottom);
+      const valToY = (v) => padTop + (1.0 - Math.max(0, Math.min(1, v))) * usableH;
+
+      // 0 / 50 / 100 horizontal guides
+      ctx.font = "9px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      [0, 0.5, 1].forEach((gv) => {
+        const y = valToY(gv);
+        ctx.strokeStyle = gv === 0.5 ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.06)";
+        ctx.setLineDash(gv === 0.5 ? [4, 4] : []);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+        ctx.fillStyle = "rgba(148,163,184,0.45)";
+        ctx.fillText(String(Math.round(gv * 100)), 4, y - (gv === 0 ? 5 : 0));
+      });
+      ctx.setLineDash([]);
+
+      const vc = state.features && state.features.vocal_contour;
+      if (!vc || !Array.isArray(vc.points) || vc.points.length === 0 || win.span <= 0) {
+        ctx.fillStyle = "rgba(148, 163, 184, 0.75)";
+        ctx.font = "12px system-ui, -apple-system, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText("No structure analysis for this track yet", w / 2, h / 2);
+        ctx.fillText("No vocal contour data available yet", w / 2, h / 2);
         return;
       }
 
+      const pts = vc.points;
+      const showDots = win.span <= 45;
+      const curPt = getVocalContourPointAtTime(curTime);
+
+      VOCAL_CONTOUR_SERIES.forEach((s) => {
+        if (state.vocalContourVisible[s.key] === false) return;
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 2.0;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+
+        let inLine = false;
+        ctx.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          const val = p[s.key];
+          const valid = p.v && val !== null && val !== undefined && Number.isFinite(Number(val));
+          if (!valid || p.t < win.start - 1.5 || p.t > win.end + 1.5) {
+            inLine = false;
+            continue;
+          }
+          const x = ((p.t - win.start) / win.span) * w;
+          const y = valToY(Number(val));
+          if (!inLine) {
+            ctx.moveTo(x, y);
+            inLine = true;
+          } else {
+            ctx.lineTo(x, y);
+          }
+        }
+        ctx.stroke();
+
+        if (showDots) {
+          ctx.fillStyle = s.color;
+          for (let i = 0; i < pts.length; i++) {
+            const p = pts[i];
+            const val = p[s.key];
+            if (!p.v || val === null || val === undefined || p.t < win.start || p.t > win.end) continue;
+            const x = ((p.t - win.start) / win.span) * w;
+            const y = valToY(Number(val));
+            ctx.beginPath();
+            ctx.arc(x, y, 2.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Glowing live dot at playhead
+        if (curPt && curPt.v && curPt[s.key] !== null && curPt[s.key] !== undefined && curTime >= win.start && curTime <= win.end) {
+          const cx = ((curTime - win.start) / win.span) * w;
+          const cy = valToY(Number(curPt[s.key]));
+          ctx.fillStyle = s.color;
+          ctx.globalAlpha = 0.30;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 7.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1.0;
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+    }
+
+    const DRUM_GROUP_STYLE = {
+      A: { color: "#fb923c", heightFrac: 0.80, label: "Beat A" },
+      B: { color: "#38bdf8", heightFrac: 0.56, label: "Beat B" },
+      C: { color: "#34d399", heightFrac: 0.34, label: "Beat C" },
+    };
+
+    function findNearestDrumPatternHit(sec, maxDistS = 0.095) {
+      const dp = state.features && state.features.drum_patterns;
+      if (!dp || !Array.isArray(dp.hits) || dp.hits.length === 0) return null;
+      const hits = dp.hits;
+      // Binary search for closest hit
+      let lo = 0;
+      let hi = hits.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (hits[mid].t < sec) lo = mid + 1;
+        else hi = mid;
+      }
+      let best = null;
+      let bestD = maxDistS + 1e-6;
+      for (let i = Math.max(0, lo - 2); i <= Math.min(hits.length - 1, lo + 2); i++) {
+        const h = hits[i];
+        if (state.drumPatternVisible[h.g] === false) continue;
+        const d = Math.abs(h.t - sec);
+        if (d < bestD) {
+          bestD = d;
+          best = h;
+        }
+      }
+      return best;
+    }
+
+    function drawDrumPatternCanvas(canvas) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+
+      const w = rect.width;
+      const h = rect.height;
+      const win = getVisibleWindow();
       const curTime = el.audio.currentTime || 0;
-      const padY = 4;
-      const boxH = Math.max(12, h - padY * 2);
 
-      // First pass: fills and subtle top/bottom borders
-      for (let i = 0; i < segs.length; i++) {
-        const seg = segs[i];
-        const sStart = Number(seg.start);
-        const sEnd = Number(seg.end);
-        if (sEnd <= win.start || sStart >= win.end) continue;
+      ctx.clearRect(0, 0, w, h);
+      drawSectionShading(ctx, w, h, win);
 
-        const x1 = Math.max(0, ((sStart - win.start) / win.span) * w);
-        const x2 = Math.min(w, ((sEnd - win.start) / win.span) * w);
-        const bw = x2 - x1;
-        if (bw < 0.75) continue;
+      const dp = state.features && state.features.drum_patterns;
+      const baseBottom = h - 10;
 
-        const st = getStructureStyle(seg.label);
-        const isActive = curTime >= sStart && (curTime < sEnd || i === segs.length - 1);
+      ctx.strokeStyle = "rgba(255,255,255,0.10)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, baseBottom);
+      ctx.lineTo(w, baseBottom);
+      ctx.stroke();
 
-        ctx.fillStyle = isActive ? st.activeFill : st.fill;
-        ctx.fillRect(x1, padY, bw, boxH);
-
-        // Crisp inset top & bottom borders
-        ctx.fillStyle = isActive ? st.border : `${st.border}aa`;
-        ctx.fillRect(x1, padY, bw, isActive ? 2 : 1.5);
-        ctx.fillRect(x1, padY + boxH - (isActive ? 2 : 1.5), bw, isActive ? 2 : 1.5);
+      if (!dp || !Array.isArray(dp.hits) || dp.hits.length === 0 || win.span <= 0) {
+        ctx.fillStyle = "rgba(148, 163, 184, 0.75)";
+        ctx.font = "12px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("No audible drum pattern detected in this track", w / 2, h / 2);
+        return;
       }
 
-      // Second pass: crisp full-height vertical boundary borders & labels
+      // Faint guide lines for A / B / C heights
+      const usableH = Math.max(24, baseBottom - 18);
+      ["A", "B", "C"].forEach((gid) => {
+        const st = DRUM_GROUP_STYLE[gid];
+        const gy = baseBottom - usableH * st.heightFrac;
+        ctx.strokeStyle = "rgba(255,255,255,0.04)";
+        ctx.setLineDash([3, 5]);
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(w, gy);
+        ctx.stroke();
+      });
+      ctx.setLineDash([]);
+
+      const hits = dp.hits;
+      let lastLabelX = -999;
+      ctx.font = "bold 9px ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      for (let i = 0; i < segs.length; i++) {
-        const seg = segs[i];
-        const sStart = Number(seg.start);
-        const sEnd = Number(seg.end);
-        if (sEnd <= win.start || sStart >= win.end) continue;
+      ctx.textBaseline = "bottom";
 
-        const x1 = Math.max(0, ((sStart - win.start) / win.span) * w);
-        const x2 = Math.min(w, ((sEnd - win.start) / win.span) * w);
-        const bw = x2 - x1;
-        const st = getStructureStyle(seg.label);
-        const isActive = curTime >= sStart && (curTime < sEnd || i === segs.length - 1);
+      for (let i = 0; i < hits.length; i++) {
+        const hit = hits[i];
+        if (hit.t < win.start || hit.t > win.end) continue;
+        if (state.drumPatternVisible[hit.g] === false) continue;
 
-        // Vertical border on start edge
-        if (sStart > win.start && sStart < win.end) {
-          ctx.strokeStyle = isActive ? st.border : "rgba(226, 232, 240, 0.52)";
-          ctx.lineWidth = isActive ? 1.75 : 1.25;
+        const st = DRUM_GROUP_STYLE[hit.g] || DRUM_GROUP_STYLE.A;
+        const x = ((hit.t - win.start) / win.span) * w;
+        const volScale = 0.72 + 0.28 * Number(hit.v || 0.7);
+        const topY = baseBottom - usableH * st.heightFrac * volScale;
+        const played = hit.t <= curTime;
+        const isCurrent = Math.abs(hit.t - curTime) <= 0.085;
+
+        // Vertical stem
+        ctx.strokeStyle = isCurrent ? "#ffffff" : st.color;
+        ctx.globalAlpha = isCurrent ? 1.0 : (played ? 0.88 : 0.42);
+        ctx.lineWidth = isCurrent ? 2.6 : 1.7;
+        ctx.beginPath();
+        ctx.moveTo(x, baseBottom);
+        ctx.lineTo(x, topY);
+        ctx.stroke();
+
+        // Glow halo on active hit
+        if (isCurrent) {
+          ctx.fillStyle = st.color;
+          ctx.globalAlpha = 0.35;
           ctx.beginPath();
-          ctx.moveTo(x1, 0);
-          ctx.lineTo(x1, h);
-          ctx.stroke();
-        }
-        // Highlight active section's end border too
-        if (isActive && sEnd > win.start && sEnd < win.end) {
-          ctx.strokeStyle = st.border;
-          ctx.lineWidth = 1.75;
-          ctx.beginPath();
-          ctx.moveTo(x2, 0);
-          ctx.lineTo(x2, h);
-          ctx.stroke();
+          ctx.arc(x, topY, 9, 0, Math.PI * 2);
+          ctx.fill();
         }
 
-        // Centered label (auto-abbreviate or elide on narrow blocks)
-        if (bw >= 20) {
-          ctx.font = `${isActive ? "700" : "600"} 11px ui-sans-serif, system-ui, -apple-system, sans-serif`;
-          let text = st.label;
-          if (ctx.measureText(text).width > bw - 8) {
-            ctx.font = "600 10px ui-sans-serif, system-ui, -apple-system, sans-serif";
-            if (ctx.measureText(text).width > bw - 6) {
-              text = st.short;
-            }
-          }
-          if (ctx.measureText(text).width <= bw - 4) {
-            ctx.fillStyle = st.text;
-            ctx.fillText(text, x1 + bw / 2, h / 2 + 0.5);
+        // Lollipop dot
+        ctx.fillStyle = isCurrent ? "#ffffff" : st.color;
+        ctx.globalAlpha = isCurrent ? 1.0 : (played ? 0.95 : 0.55);
+        ctx.beginPath();
+        ctx.arc(x, topY, isCurrent ? 4.4 : 3.0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Letter label when spaced cleanly
+        if (isCurrent || (x - lastLabelX) >= 14) {
+          ctx.fillStyle = isCurrent ? "#ffffff" : st.color;
+          ctx.globalAlpha = isCurrent ? 1.0 : (played ? 0.92 : 0.60);
+          ctx.fillText(hit.g, x, Math.max(10, topY - 4));
+          lastLabelX = x;
+        }
+      }
+      ctx.globalAlpha = 1.0;
+    }
+
+    function getChordFlowBinAtTime(sec) {
+      const cf = state.features && state.features.chord_flow;
+      if (!cf || !Array.isArray(cf.bins) || cf.bins.length === 0) return null;
+      const step = Number(cf.step_s) || 0.5;
+      const idx = Math.floor(sec / step);
+      if (idx < 0 || idx >= cf.bins.length) return null;
+      return cf.bins[idx];
+    }
+
+    function isNearChordChange(sec, maxDistS = 0.25) {
+      const cf = state.features && state.features.chord_flow;
+      if (!cf || !Array.isArray(cf.changes)) return false;
+      for (let i = 0; i < cf.changes.length; i++) {
+        if (Math.abs(cf.changes[i] - sec) <= maxDistS) return true;
+      }
+      return false;
+    }
+
+    function drawChordFlowCanvas(canvas) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+
+      const w = rect.width;
+      const h = rect.height;
+      const win = getVisibleWindow();
+      const curTime = el.audio.currentTime || 0;
+
+      ctx.clearRect(0, 0, w, h);
+      drawSectionShading(ctx, w, h, win);
+
+      const cf = state.features && state.features.chord_flow;
+      const baseBottom = h - 8;
+      const usableH = Math.max(20, baseBottom - 18);
+
+      ctx.strokeStyle = "rgba(255,255,255,0.08)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, baseBottom);
+      ctx.lineTo(w, baseBottom);
+      ctx.stroke();
+
+      if (!cf || !Array.isArray(cf.bins) || cf.bins.length === 0 || win.span <= 0) {
+        ctx.fillStyle = "rgba(148, 163, 184, 0.75)";
+        ctx.font = "12px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("No chord flow data available for this track", w / 2, h / 2);
+        return;
+      }
+
+      const step = Number(cf.step_s) || 0.5;
+      const bins = cf.bins;
+      const contourPts = [];
+
+      for (let i = 0; i < bins.length; i++) {
+        const b = bins[i];
+        const t0 = Number(b.t);
+        const t1 = t0 + step;
+        if (t1 < win.start || t0 > win.end) continue;
+        const x0 = Math.max(0, ((t0 - win.start) / win.span) * w);
+        const x1 = Math.min(w, ((t1 - win.start) / win.span) * w);
+        const bw = Math.max(1, x1 - x0);
+        if (!b.active) continue;
+
+        const barH = Math.max(3, Number(b.full || 0) * usableH);
+        const yTop = baseBottom - barH;
+        const played = t0 <= curTime;
+        const hue = Number(b.hue || 0);
+        ctx.fillStyle = `hsla(${hue}, 68%, ${played ? 54 : 44}%, ${played ? 0.78 : 0.44})`;
+        ctx.fillRect(x0, yTop, bw + 0.5, barH);
+        contourPts.push([0.5 * (x0 + x1), yTop]);
+      }
+
+      // Smooth fullness contour line on top
+      if (contourPts.length >= 2) {
+        ctx.strokeStyle = "rgba(248, 250, 252, 0.72)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(contourPts[0][0], contourPts[0][1]);
+        for (let i = 1; i < contourPts.length; i++) {
+          ctx.lineTo(contourPts[i][0], contourPts[i][1]);
+        }
+        ctx.stroke();
+      }
+
+      // Chord-change diamond markers + labels when zoomed in
+      const changes = Array.isArray(cf.changes) ? cf.changes : [];
+      let lastLblX = -999;
+      ctx.font = "9px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      for (let i = 0; i < changes.length; i++) {
+        const ct = Number(changes[i]);
+        if (ct < win.start || ct > win.end) continue;
+        const x = ((ct - win.start) / win.span) * w;
+        const isCurrent = Math.abs(ct - curTime) <= 0.25;
+
+        ctx.strokeStyle = isCurrent ? "#ffffff" : "rgba(248, 250, 252, 0.42)";
+        ctx.lineWidth = isCurrent ? 1.8 : 1.0;
+        ctx.beginPath();
+        ctx.moveTo(x, 12);
+        ctx.lineTo(x, baseBottom);
+        ctx.stroke();
+
+        // Small diamond at top
+        const dy = 8;
+        const dr = isCurrent ? 4.2 : 3.0;
+        ctx.fillStyle = isCurrent ? "#ffffff" : "rgba(248, 250, 252, 0.85)";
+        ctx.beginPath();
+        ctx.moveTo(x, dy - dr);
+        ctx.lineTo(x + dr, dy);
+        ctx.lineTo(x, dy + dr);
+        ctx.lineTo(x - dr, dy);
+        ctx.closePath();
+        ctx.fill();
+
+        if (win.span <= 45 && (x - lastLblX) >= 48) {
+          const cb = getChordFlowBinAtTime(ct);
+          if (cb && cb.notes) {
+            ctx.fillStyle = "rgba(248, 250, 252, 0.90)";
+            ctx.fillText(cb.notes.replace(/ · /g, "·"), x, 14);
+            lastLblX = x;
           }
         }
       }
@@ -6913,18 +7338,41 @@
               }
               label = parts.join(" · ");
             }
-          } else if (lid === "full:structure_allin1" || lid === "full:structure_hybrid") {
-            const def = LANE_CATALOG[lid];
-            const seg = findStructureSegmentAtTime(def.structureKey, t);
-            if (seg) {
-              const durS = Math.max(0, Number(seg.end) - Number(seg.start));
-              const confStr = seg.confidence != null ? ` · ${Math.round(Number(seg.confidence) * 100)}%` : "";
-              label += ` · ${formatStructureLabel(seg.label)} (${fmtTime(seg.start, false)}–${fmtTime(seg.end, false)} · ${Math.round(durS)}s${confStr})`;
-              if (seg.lyric_snippet) {
-                const snip = String(seg.lyric_snippet).trim();
-                const shortSnip = snip.length > 44 ? `${snip.slice(0, 41)}…` : snip;
-                label += ` · "${shortSnip}"`;
+          } else if (lid === "drums:pattern") {
+            const near = findNearestDrumPatternHit(t, 0.25);
+            if (near) {
+              const dp = state.features && state.features.drum_patterns;
+              const grp = dp && Array.isArray(dp.groups) ? dp.groups.find((g) => g.id === near.g) : null;
+              const tagStr = grp && grp.tag ? ` (${grp.tag})` : "";
+              const dbStr = Number(near.db) >= 0 ? `+${Number(near.db).toFixed(1)}` : Number(near.db).toFixed(1);
+              label += ` · Beat ${near.g}${tagStr} · ${dbStr} dB vs mix`;
+            } else {
+              label += " · no hit nearby";
+            }
+          } else if (lid === "vocals:contour") {
+            const pt = getVocalContourPointAtTime(t);
+            if (pt && pt.v) {
+              const parts = [fmtTime(t, true)];
+              if (state.vocalContourVisible.range !== false && pt.range != null) {
+                parts.push(`Range ${Math.round(pt.range * 100)} (${pt.range_st}st)`);
               }
+              if (state.vocalContourVisible.smooth !== false && pt.smooth != null) {
+                parts.push(`Wave ${Math.round(pt.smooth * 100)} (${pt.smooth_pct}%)`);
+              }
+              if (state.vocalContourVisible.pitch !== false && pt.pitch != null) {
+                parts.push(`Pitch ${Math.round(pt.pitch * 100)} (${pt.note})`);
+              }
+              label = parts.join(" · ");
+            } else {
+              label += " · instrumental / pause";
+            }
+          } else if (lid === "instrumental:chords") {
+            const cb = getChordFlowBinAtTime(t);
+            if (cb && cb.active) {
+              const nStr = cb.notes ? `${cb.notes} · ` : "";
+              label += ` · ${nStr}Fullness ${Math.round(Number(cb.full) * 100)}% · Shift ${Math.round(Number(cb.chg) * 100)}%`;
+            } else {
+              label += " · quiet / no backing notes";
             }
           }
           badge.textContent = label;

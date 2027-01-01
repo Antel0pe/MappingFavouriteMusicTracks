@@ -18,14 +18,20 @@ import pandas as pd
 
 from mapping_favourite_music_tracks.audio_analysis import (
     ALL_STEM_SOURCES,
+    CHORD_FLOW_METHOD,
     DEFAULT_FEATURES_DIR,
     DEFAULT_STEMS_DIR,
+    DRUM_PATTERN_METHOD,
     FELT_BEATS_DRUM_METHOD,
     SECTION_METRICS_METHOD,
+    VOCAL_CONTOUR_METHOD,
     ensure_alt_tab_predictions,
+    ensure_chord_flow,
+    ensure_drum_patterns,
     ensure_felt_beats,
     ensure_instrumental_pitch,
     ensure_section_metrics,
+    ensure_vocal_contour,
     ensure_vocal_energy,
     extract_beats_for_track,
     get_available_stems,
@@ -685,6 +691,30 @@ class ViewerApp:
                 try:
                     audio_path = self.get_audio_path(track_id, source="full")
                     features = ensure_section_metrics(track_id, audio_path, self.stems_dir, self.features_dir) or features
+                except Exception:
+                    pass
+        if stems_ready and features and isinstance(features.get("vocal_pitch"), dict):
+            vc_obj = features.get("vocal_contour") if isinstance(features.get("vocal_contour"), dict) else {}
+            if vc_obj.get("method") != VOCAL_CONTOUR_METHOD or not isinstance(vc_obj.get("points"), list):
+                try:
+                    features = ensure_vocal_contour(track_id, self.features_dir) or features
+                except Exception:
+                    pass
+        if stems_ready and features and "drums" in available_stems:
+            dp_obj = features.get("drum_patterns") if isinstance(features.get("drum_patterns"), dict) else {}
+            if dp_obj.get("method") != DRUM_PATTERN_METHOD or not isinstance(dp_obj.get("hits"), list):
+                try:
+                    features = ensure_drum_patterns(track_id, self.stems_dir, self.features_dir) or features
+                except Exception:
+                    pass
+        if stems_ready and features and (
+            "instrumental" in available_stems
+            or any(s in available_stems for s in ("bass", "guitar", "piano", "other"))
+        ):
+            cf_obj = features.get("chord_flow") if isinstance(features.get("chord_flow"), dict) else {}
+            if cf_obj.get("method") != CHORD_FLOW_METHOD or not isinstance(cf_obj.get("bins"), list):
+                try:
+                    features = ensure_chord_flow(track_id, self.stems_dir, self.features_dir) or features
                 except Exception:
                     pass
         if beats_ready and features:

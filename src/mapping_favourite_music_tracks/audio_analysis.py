@@ -11,8 +11,9 @@ from typing import Callable
 
 import numpy as np
 import pandas as pd
+from scipy.cluster.vq import kmeans2
 from scipy.ndimage import median_filter, uniform_filter1d
-from scipy.signal import butter, resample_poly, sosfiltfilt, stft
+from scipy.signal import butter, find_peaks, resample_poly, sosfiltfilt, stft
 
 from mapping_favourite_music_tracks.ingest import (
     DEFAULT_AUDIO_DIR,
@@ -1591,6 +1592,592 @@ def ensure_section_metrics(
             "felt_source": "drums",
             "felt_strength": upgraded_felt,
         }
+    _save_features_payload(payload, track_id, features_dir)
+    return payload
+
+
+DRUM_PATTERN_METHOD = "drum_combo_abc_v2"
+CHORD_FLOW_METHOD = "nondrum_chord_flow_v1"
+VOCAL_CONTOUR_METHOD = "vocal_contour_v1"
+_PITCH_CLASS_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+_FIFTHS_ORDER = (0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5)
+
+
+def _extract_drum_patterns(
+    drums_mono: np.ndarray,
+    non_drum_mono: np.ndarray,
+    sample_rate: int = 16000,
+) -> dict[str, object]:
+    """Detect rhythmic drum/percussion hit moments (quarter/eighth scale) and group
+    repeating combo sounds (e.g. kick alone vs kick+hi-hat) into Beat A / B / C.
+    """
+    n = min(len(drums_mono), len(non_drum_mono))
+    empty: dict[str, object] = {
+        "method": DRUM_PATTERN_METHOD,
+        "hit_count": 0,
+        "median_spacing_ms": None,
+        "approx_bpm": None,
+        "groups": [],
+        "hits": [],
+    }
+    if n < sample_rate:
+        return empty
+
+    drums = np.asarray(drums_mono[:n], dtype=np.float32)
+    nd = np.asarray(non_drum_mono[:n], dtype=np.float32)
+    mix = drums + nd
+    gain = _normalize_active_mix_gain(mix, sr=sample_rate)
+    drums = drums * gain
+    nd = nd * gain
+
+    nperseg = 512
+    noverlap = 352  # 160-sample hop = 10 ms (100 Hz)
+    hop = nperseg - noverlap
+    freqs, t_arr, Z = stft(
+        drums,
+        fs=sample_rate,
+        window="hann",
+        nperseg=nperseg,
+        noverlap=noverlap,
+        boundary="zeros",
+        padded=True,
+    )
+    mag = np.abs(Z).astype(np.float32)
+    n_frames = mag.shape[1]
+    if n_frames < 10:
+        return empty
+
+    # 100 Hz RMS envelopes in dB relative to normalized mix RMS (0.1 -> 0 dB)
+    def _rms_db(sig: np.ndarray, win_s: float) -> np.ndarray:
+        win = max(1, int(round(win_s * sample_rate)))
+        half = win // 2
+        sq = sig.astype(np.float64) ** 2
+        cs = np.concatenate([[0.0], np.cumsum(sq)])
+        centers = np.arange(n_frames, dtype=np.int64) * hop
+        i0 = np.clip(centers - half, 0, len(sig))
+        i1 = np.clip(centers + half, 0, len(sig))
+        denom = np.maximum(1, i1 - i0)
+        rms = np.sqrt((cs[i1] - cs[i0]) / denom + 1e-12)
+        return (20.0 * np.log10(rms / 0.1 + 1e-6)).astype(np.float64)
+
+    drum_db = _rms_db(drums, 0.025)
+    nd_db = _rms_db(nd, 0.100)
+
+    c0 = int(0.05 * n_frames)
+    c1 = max(c0 + 1, int(0.95 * n_frames))
+    if float(np.percentile(drum_db[c0:c1], 95)) < -28.0:
+        return empty
+
+    # 3 separate frequency-band positive log-spectral fluxes so fast lighter high-hat/percussion
+    # hits are not drowned out by loud kicks/snares (free-floating 1/16th-note resolution)
+    band_defs = (
+        (freqs >= 40.0) & (freqs < 200.0),
+        (freqs >= 200.0) & (freqs < 2500.0),
+        (freqs >= 2500.0) & (freqs <= 7500.0),
+    )
+    active_fluxes: list[np.ndarray] = []
+    for b_mask in band_defs:
+        if not np.any(b_mask):
+            continue
+        lmag_b = np.log1p(10.0 * mag[b_mask, :])
+        fl_b = np.zeros(n_frames, dtype=np.float64)
+        if n_frames > 1:
+            fl_b[1:] = np.mean(np.maximum(lmag_b[:, 1:] - lmag_b[:, :-1], 0.0), axis=0)
+        p90_b = float(np.percentile(fl_b[c0:c1], 90))
+        if p90_b < 0.025:
+            continue
+        scale_b = max(0.04, float(np.percentile(fl_b[c0:c1], 85)))
+        active_fluxes.append(fl_b / scale_b)
+
+    if not active_fluxes:
+        return empty
+    flux = np.max(np.vstack(active_fluxes), axis=0)
+
+    raw_peaks, _ = find_peaks(flux, distance=8, prominence=0.18, height=0.28)
+
+    # Filter out silent floor and pure non-transient vocal bleed
+    kept_peaks: list[int] = []
+    rel_dbs: list[float] = []
+    for p in raw_peaks:
+        pi = int(p)
+        d_val = float(drum_db[pi])
+        if d_val < -28.0:
+            continue
+        pa = max(0, pi - 3)
+        pre_min = float(np.min(drum_db[pa:pi])) if pi > pa else d_val
+        sharpness_db = d_val - pre_min
+        rel_db = d_val - float(nd_db[pi])
+        if sharpness_db >= 2.0 or rel_db >= -14.0:
+            kept_peaks.append(pi)
+            rel_dbs.append(rel_db)
+
+    n_hits = len(kept_peaks)
+    if n_hits == 0:
+        return empty
+
+    # Build 16 log-spaced band fingerprints (60 ms post-onset window)
+    edges = np.geomspace(40.0, 7500.0, 17)
+    b_mat = np.zeros((16, len(freqs)), dtype=np.float64)
+    b_centers = np.zeros(16, dtype=np.float64)
+    for bi in range(16):
+        b_centers[bi] = math.sqrt(float(edges[bi] * edges[bi + 1]))
+        m = (freqs >= edges[bi]) & (freqs < edges[bi + 1])
+        if not np.any(m):
+            b_mat[bi, int(np.argmin(np.abs(freqs - b_centers[bi])))] = 1.0
+        else:
+            b_mat[bi, m] = 1.0 / float(np.sum(m))
+
+    fps = np.zeros((n_hits, 16), dtype=np.float64)
+    centers_hz = np.zeros(n_hits, dtype=np.float64)
+    for idx, pi in enumerate(kept_peaks):
+        w = mag[:, pi : min(n_frames, pi + 6)].mean(axis=1).astype(np.float64)
+        raw_b = b_mat @ w
+        b_sum = float(np.sum(raw_b))
+        centers_hz[idx] = float(np.dot(raw_b, b_centers) / (b_sum + 1e-12))
+        b16 = np.log1p(20.0 * raw_b)
+        fps[idx] = b16 / (float(np.linalg.norm(b16)) + 1e-9)
+
+    # Mean-center fingerprints so combo sounds contrast sharply, then pick k=1/2/3 adaptively
+    if n_hits < 6:
+        raw_labels = np.zeros(n_hits, dtype=np.int32)
+        k_chosen = 1
+    else:
+        fc = fps - fps.mean(axis=0, keepdims=True)
+        fc = fc / (np.linalg.norm(fc, axis=1, keepdims=True) + 1e-9)
+        sim_mat = fc @ fc.T
+        eye = np.eye(n_hits, dtype=bool)
+        min_cluster = max(3, int(0.06 * n_hits))
+
+        def _try_k(k: int) -> tuple[np.ndarray, float, bool]:
+            np.random.seed(0)
+            _, lbls = kmeans2(fc, k, minit="++", iter=30)
+            lbls = lbls.astype(np.int32)
+            counts = [int(np.sum(lbls == c)) for c in range(k)]
+            if min(counts) < min_cluster:
+                return lbls, -1.0, False
+            same_m = (lbls[:, None] == lbls[None, :]) & (~eye)
+            diff_m = lbls[:, None] != lbls[None, :]
+            if not np.any(same_m) or not np.any(diff_m):
+                return lbls, -1.0, False
+            sep = float(np.mean(sim_mat[same_m]) - np.mean(sim_mat[diff_m]))
+            return lbls, sep, True
+
+        lbl2, sep2, ok2 = _try_k(2)
+        lbl3, sep3, ok3 = _try_k(3)
+        if ok3 and sep3 >= 0.45 and sep3 >= (sep2 - 0.12 if ok2 else -1.0):
+            raw_labels = lbl3
+            k_chosen = 3
+        elif ok2 and sep2 >= 0.35:
+            raw_labels = lbl2
+            k_chosen = 2
+        else:
+            raw_labels = np.zeros(n_hits, dtype=np.int32)
+            k_chosen = 1
+
+    # Order groups from lowest to highest median center_hz: A = low punch, B = mid crack, C = high/bright
+    group_order = sorted(
+        range(k_chosen),
+        key=lambda c: float(np.median(centers_hz[raw_labels == c])) if np.any(raw_labels == c) else 0.0,
+    )
+    id_letters = ("A", "B", "C")
+    remap = {c: id_letters[i] for i, c in enumerate(group_order)}
+
+    def _tag_for_hz(hz: float) -> str:
+        if hz < 450.0:
+            return "Low punch"
+        if hz <= 1800.0:
+            return "Mid crack"
+        return "High / bright"
+
+    groups_out: list[dict[str, object]] = []
+    rel_arr = np.array(rel_dbs, dtype=np.float64)
+    for i, c in enumerate(group_order):
+        mask_c = raw_labels == c
+        med_hz = float(np.median(centers_hz[mask_c]))
+        groups_out.append({
+            "id": id_letters[i],
+            "tag": _tag_for_hz(med_hz),
+            "count": int(np.sum(mask_c)),
+            "mean_db": round(float(np.mean(rel_arr[mask_c])), 1),
+            "center_hz": int(round(med_hz)),
+        })
+
+    hits_out: list[dict[str, object]] = []
+    hit_times: list[float] = []
+    for idx, pi in enumerate(kept_peaks):
+        t_s = float(t_arr[pi])
+        hit_times.append(t_s)
+        r_db = float(rel_arr[idx])
+        v_norm = float(np.clip(0.20 + 0.80 * ((r_db - (-18.0)) / (4.0 - (-18.0))), 0.20, 1.00))
+        hits_out.append({
+            "t": round(t_s, 3),
+            "g": remap[int(raw_labels[idx])],
+            "v": round(v_norm, 2),
+            "db": round(r_db, 1),
+        })
+
+    median_spacing_ms: int | None = None
+    approx_bpm: float | None = None
+    if len(hit_times) >= 2:
+        dts = np.diff(np.array(hit_times, dtype=np.float64))
+        valid_dts = dts[(dts >= 0.08) & (dts < 1.50)]
+        if valid_dts.size > 0:
+            med_s = float(np.median(valid_dts))
+            median_spacing_ms = int(round(med_s * 1000.0))
+            approx_bpm = round(60.0 / med_s, 1)
+
+    return {
+        "method": DRUM_PATTERN_METHOD,
+        "hit_count": len(hits_out),
+        "median_spacing_ms": median_spacing_ms,
+        "approx_bpm": approx_bpm,
+        "groups": groups_out,
+        "hits": hits_out,
+    }
+
+
+def ensure_drum_patterns(
+    track_id: str,
+    stems_dir: Path = DEFAULT_STEMS_DIR,
+    features_dir: Path = DEFAULT_FEATURES_DIR,
+) -> dict | None:
+    """Compute and cache beat-agnostic drum combo pattern (Beat A / B / C) if missing."""
+    existing = load_track_features(track_id, features_dir)
+    if not existing:
+        return None
+    dp = existing.get("drum_patterns")
+    if isinstance(dp, dict) and dp.get("method") == DRUM_PATTERN_METHOD and isinstance(dp.get("hits"), list):
+        return existing
+
+    stems = get_stem_paths(track_id, stems_dir)
+    if not (stems["drums"].exists() and stems["drums"].stat().st_size > 0):
+        return existing
+    if not (stems["instrumental"].exists() and stems["instrumental"].stat().st_size > 0):
+        return existing
+
+    sr = 16000
+    drums_mono = _decode_audio_mono(stems["drums"], sample_rate=sr)
+    inst_mono = _decode_audio_mono(stems["instrumental"], sample_rate=sr)
+    has_voc = stems["vocals"].exists() and stems["vocals"].stat().st_size > 0
+    voc_mono = _decode_audio_mono(stems["vocals"], sample_rate=sr) if has_voc else np.zeros_like(drums_mono)
+    m = min(len(drums_mono), len(inst_mono), len(voc_mono))
+    non_drum_mono = (inst_mono[:m] - drums_mono[:m] + voc_mono[:m]).astype(np.float32)
+
+    drum_patterns = _extract_drum_patterns(drums_mono[:m], non_drum_mono, sample_rate=sr)
+    payload = {**existing, "drum_patterns": drum_patterns}
+    _save_features_payload(payload, track_id, features_dir)
+    return payload
+
+
+def _extract_chord_flow(
+    non_drum_mono: np.ndarray,
+    sample_rate: int = 16000,
+    step_s: float = 0.5,
+) -> dict[str, object]:
+    """Extract 0.5s non-drum chord fullness, circle-of-fifths color hue, active notes,
+    and chord-change timestamps for the track annotator.
+    """
+    n = len(non_drum_mono)
+    empty: dict[str, object] = {
+        "method": CHORD_FLOW_METHOD,
+        "step_s": step_s,
+        "avg_fullness": 0.0,
+        "changes_per_min": 0.0,
+        "variety_pct": 0.0,
+        "bins": [],
+        "changes": [],
+    }
+    if n < sample_rate:
+        return empty
+
+    nd = np.asarray(non_drum_mono, dtype=np.float32)
+    nperseg = 2048
+    noverlap = 1728  # 320-sample hop = 20 ms (50 Hz)
+    freqs, _, Z = stft(
+        nd,
+        fs=sample_rate,
+        window="hann",
+        nperseg=nperseg,
+        noverlap=noverlap,
+        boundary="zeros",
+        padded=True,
+    )
+    mag = np.abs(Z).astype(np.float32)
+    n_frames = mag.shape[1]
+    fps = float(sample_rate) / float(nperseg - noverlap)  # 50 Hz
+    frames_per_bin = max(1, int(round(step_s * fps)))  # 25 frames
+
+    # Gaussian semitone chroma filterbank (65–2200 Hz)
+    c_mat = np.zeros((12, len(freqs)), dtype=np.float32)
+    c_idxs = np.nonzero((freqs >= 65.0) & (freqs <= 2200.0))[0]
+    for i in c_idxs:
+        midi = 69.0 + 12.0 * math.log2(float(freqs[i]) / 440.0)
+        pc_f = midi % 12.0
+        for pc in range(12):
+            diff = abs(pc_f - pc)
+            diff = min(diff, 12.0 - diff)
+            w = math.exp(-0.5 * (diff / 0.5) ** 2)
+            if w > 1e-3:
+                c_mat[pc, i] = w
+    col_sum = c_mat.sum(axis=0, keepdims=True)
+    col_sum = np.where(col_sum > 1e-6, col_sum, 1.0)
+    c_mat /= col_sum
+
+    chroma_all = c_mat @ mag  # (12, n_frames)
+    frame_rms = np.sqrt(np.mean(mag * mag, axis=0) + 1e-12)
+    c0 = int(0.05 * n_frames)
+    c1 = max(c0 + 1, int(0.95 * n_frames))
+    peak_rms = float(np.percentile(frame_rms[c0:c1], 98)) if c1 > c0 else float(np.max(frame_rms))
+    active_thresh = max(1e-5, peak_rms * (10.0 ** (-35.0 / 20.0)))
+
+    # Circle-of-fifths angles for harmonious hue mapping
+    fifths_angles = np.zeros(12, dtype=np.float64)
+    for pos, pc in enumerate(_FIFTHS_ORDER):
+        fifths_angles[pc] = (2.0 * math.pi * pos) / 12.0
+    cos_ang = np.cos(fifths_angles)
+    sin_ang = np.sin(fifths_angles)
+
+    n_bins = max(1, (n_frames + frames_per_bin - 1) // frames_per_bin)
+    bin_chroma_unit = np.zeros((12, n_bins), dtype=np.float64)
+    bin_active = np.zeros(n_bins, dtype=bool)
+    bin_fullness = np.zeros(n_bins, dtype=np.float64)
+    bin_hue = np.zeros(n_bins, dtype=np.float64)
+    bin_notes: list[str] = []
+
+    for bi in range(n_bins):
+        f0 = bi * frames_per_bin
+        f1 = min(n_frames, f0 + frames_per_bin)
+        if f1 <= f0:
+            bin_notes.append("")
+            continue
+        rms_b = float(np.mean(frame_rms[f0:f1]))
+        if rms_b <= active_thresh:
+            bin_notes.append("")
+            continue
+        cv = chroma_all[:, f0:f1].mean(axis=1).astype(np.float64)
+        c_sum = float(np.sum(cv))
+        c_norm = float(np.linalg.norm(cv))
+        if c_sum < 1e-8 or c_norm < 1e-8:
+            bin_notes.append("")
+            continue
+        bin_active[bi] = True
+        p = cv / c_sum
+        bin_chroma_unit[:, bi] = cv / c_norm
+        eff_notes = math.exp(float(-np.sum(p * np.log(p + 1e-12))))
+        bin_fullness[bi] = float(np.clip((eff_notes - 3.5) / (11.8 - 3.5), 0.0, 1.0))
+
+        # Hue from circle-of-fifths weighted angle
+        vx = float(np.dot(p, cos_ang))
+        vy = float(np.dot(p, sin_ang))
+        bin_hue[bi] = (math.degrees(math.atan2(vy, vx)) + 360.0) % 360.0
+
+        # Top 2 or 3 dominant note names
+        top_idx = np.argsort(-cv)[:3]
+        chosen = [int(top_idx[0]), int(top_idx[1])]
+        if cv[top_idx[2]] >= 0.5 * cv[top_idx[0]]:
+            chosen.append(int(top_idx[2]))
+        bin_notes.append(" · ".join(_PITCH_CLASS_NAMES[pc] for pc in chosen))
+
+    # 1.5s chord-change strength (lag = 3 bins)
+    bin_change = np.zeros(n_bins, dtype=np.float64)
+    for bi in range(3, n_bins):
+        if bin_active[bi] and bin_active[bi - 3]:
+            cos_sim = float(np.dot(bin_chroma_unit[:, bi], bin_chroma_unit[:, bi - 3]))
+            raw_shift = float(np.clip(1.0 - cos_sim, 0.0, 2.0))
+            bin_change[bi] = float(np.clip(raw_shift / 0.45, 0.0, 1.0))
+
+    # Discrete chord-change marker timestamps
+    pk_idxs, _ = find_peaks(bin_change, distance=2, height=0.35, prominence=0.12)
+    changes_out = [round((int(idx) + 0.5) * step_s, 2) for idx in pk_idxs]
+
+    bins_out: list[dict[str, object]] = []
+    for bi in range(n_bins):
+        bins_out.append({
+            "t": round(bi * step_s, 2),
+            "active": 1 if bin_active[bi] else 0,
+            "full": round(float(bin_fullness[bi]), 3),
+            "chg": round(float(bin_change[bi]), 3),
+            "hue": int(round(bin_hue[bi])),
+            "notes": bin_notes[bi],
+        })
+
+    dur_min = max(0.1, (n / float(sample_rate)) / 60.0)
+    act_mask = bin_active
+    avg_full = float(np.mean(bin_fullness[act_mask])) if np.any(act_mask) else 0.0
+    var_pct = float(100.0 * np.mean(bin_change[act_mask])) if np.any(act_mask) else 0.0
+
+    return {
+        "method": CHORD_FLOW_METHOD,
+        "step_s": step_s,
+        "avg_fullness": round(avg_full, 3),
+        "changes_per_min": round(len(changes_out) / dur_min, 1),
+        "variety_pct": round(var_pct, 1),
+        "bins": bins_out,
+        "changes": changes_out,
+    }
+
+
+def ensure_chord_flow(
+    track_id: str,
+    stems_dir: Path = DEFAULT_STEMS_DIR,
+    features_dir: Path = DEFAULT_FEATURES_DIR,
+) -> dict | None:
+    """Compute and cache 0.5s non-drum chord fullness & change ribbon if missing."""
+    existing = load_track_features(track_id, features_dir)
+    if not existing:
+        return None
+    cf = existing.get("chord_flow")
+    if isinstance(cf, dict) and cf.get("method") == CHORD_FLOW_METHOD and isinstance(cf.get("bins"), list):
+        return existing
+
+    stems = get_stem_paths(track_id, stems_dir)
+    sr = 16000
+    nd_names = [s for s in ("bass", "guitar", "piano", "other") if stems[s].exists() and stems[s].stat().st_size > 0]
+    if nd_names:
+        parts = [_decode_audio_mono(stems[s], sample_rate=sr) for s in nd_names]
+        m = min(len(p) for p in parts)
+        non_drum_mono = np.zeros(m, dtype=np.float32)
+        for p in parts:
+            non_drum_mono += p[:m]
+    elif (
+        stems["instrumental"].exists() and stems["instrumental"].stat().st_size > 0
+        and stems["drums"].exists() and stems["drums"].stat().st_size > 0
+    ):
+        inst_m = _decode_audio_mono(stems["instrumental"], sample_rate=sr)
+        drm_m = _decode_audio_mono(stems["drums"], sample_rate=sr)
+        m = min(len(inst_m), len(drm_m))
+        non_drum_mono = (inst_m[:m] - drm_m[:m]).astype(np.float32)
+    else:
+        return existing
+
+    chord_flow = _extract_chord_flow(non_drum_mono, sample_rate=sr)
+    payload = {**existing, "chord_flow": chord_flow}
+    _save_features_payload(payload, track_id, features_dir)
+    return payload
+
+
+def _extract_vocal_contour(
+    vocal_pitch: dict,
+    duration_s: float,
+    win_s: float = 4.0,
+    step_s: float = 1.0,
+) -> dict[str, object]:
+    """Compute sliding-window Melodic Range, Smooth Wave Motion, and Pitch Height
+    directly from cached CREPE vocal_pitch (zero audio decoding).
+    """
+    hop_s = float(vocal_pitch.get("hop_s", 0.025))
+    midi_raw = np.array(
+        [np.nan if x is None else float(x) for x in (vocal_pitch.get("midi") or [])],
+        dtype=np.float64,
+    )
+    empty: dict[str, object] = {
+        "method": VOCAL_CONTOUR_METHOD,
+        "win_s": win_s,
+        "step_s": step_s,
+        "points": [],
+    }
+    if midi_raw.size < 10 or hop_s <= 0:
+        return empty
+
+    # Smooth finite voiced midi strictly inside contiguous voiced runs (5-frame = 125 ms median filter)
+    sm = midi_raw.copy()
+    fin = np.isfinite(midi_raw)
+    n = len(midi_raw)
+    i = 0
+    while i < n:
+        if not fin[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and fin[j]:
+            j += 1
+        if (j - i) >= 3:
+            sm[i:j] = median_filter(midi_raw[i:j], size=5, mode="nearest")
+        i = j
+
+    dur = float(duration_s) if duration_s and duration_s > 0 else float(n * hop_s)
+    half_w = 0.5 * win_s
+    step250 = max(1, int(round(0.250 / hop_s)))  # 10 frames @ 40 Hz
+    min_voiced_frames = max(12, int(round(0.60 / hop_s)))  # >= 0.6s voiced inside 4s window
+
+    points: list[dict[str, object]] = []
+    t = 0.5 * step_s
+    while t < dur:
+        i0 = max(0, int(round((t - half_w) / hop_s)))
+        i1 = min(n, int(round((t + half_w) / hop_s)))
+        seg = sm[i0:i1]
+        sfin = np.isfinite(seg)
+        if int(np.sum(sfin)) >= min_voiced_frames:
+            vals = seg[sfin]
+            range_st = float(np.percentile(vals, 90) - np.percentile(vals, 10))
+            range_score = float(np.clip((range_st - 2.0) / (11.0 - 2.0), 0.0, 1.0))
+
+            if len(seg) > step250:
+                valid_pairs = sfin[:-step250] & sfin[step250:]
+                d250 = np.abs(seg[step250:][valid_pairs] - seg[:-step250][valid_pairs])
+                if d250.size >= 3:
+                    smooth_frac = float(np.mean((d250 >= 0.3) & (d250 <= 2.5)))
+                    smooth_score = float(np.clip((smooth_frac - 0.15) / (0.75 - 0.15), 0.0, 1.0))
+                else:
+                    smooth_frac = float("nan")
+                    smooth_score = float("nan")
+            else:
+                smooth_frac = float("nan")
+                smooth_score = float("nan")
+
+            med_midi = float(np.median(vals))
+            pitch_score = float(np.clip((med_midi - 58.0) / (66.0 - 58.0), 0.0, 1.0))
+
+            points.append({
+                "t": round(t, 2),
+                "v": 1,
+                "range": round(range_score, 3),
+                "range_st": round(range_st, 1),
+                "smooth": round(smooth_score, 3) if math.isfinite(smooth_score) else None,
+                "smooth_pct": int(round(100.0 * smooth_frac)) if math.isfinite(smooth_frac) else None,
+                "pitch": round(pitch_score, 3),
+                "note": _midi_to_note_name(med_midi),
+                "midi": round(med_midi, 1),
+            })
+        else:
+            points.append({
+                "t": round(t, 2),
+                "v": 0,
+                "range": None,
+                "range_st": None,
+                "smooth": None,
+                "smooth_pct": None,
+                "pitch": None,
+                "note": None,
+                "midi": None,
+            })
+        t += step_s
+
+    return {
+        "method": VOCAL_CONTOUR_METHOD,
+        "win_s": win_s,
+        "step_s": step_s,
+        "points": points,
+    }
+
+
+def ensure_vocal_contour(
+    track_id: str,
+    features_dir: Path = DEFAULT_FEATURES_DIR,
+) -> dict | None:
+    """Compute and cache vocal contour curves (Range, Smooth Wave, Pitch) if missing."""
+    existing = load_track_features(track_id, features_dir)
+    if not existing:
+        return None
+    vc = existing.get("vocal_contour")
+    if isinstance(vc, dict) and vc.get("method") == VOCAL_CONTOUR_METHOD and isinstance(vc.get("points"), list):
+        return existing
+    vp = existing.get("vocal_pitch")
+    if not isinstance(vp, dict):
+        return existing
+    dur_s = float(existing.get("duration_s") or 0.0)
+    vocal_contour = _extract_vocal_contour(vp, duration_s=dur_s)
+    payload = {**existing, "vocal_contour": vocal_contour}
     _save_features_payload(payload, track_id, features_dir)
     return payload
 
